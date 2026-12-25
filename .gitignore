@@ -34,3 +34,5 @@ src/components.d.ts
 
 # coverage
 coverage
+
+.wrangler/
