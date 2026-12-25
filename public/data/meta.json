@@ -1,0 +1,18 @@
+{
+  "generatedAt": "2026-12-25T02:20:39.613Z",
+  "rimeSource": "MyRimeConfig/rime",
+  "versions": {
+    "pinyin": "2026-05-08",
+    "tiger": "2026.03.01",
+    "core2022": "2026.03.01"
+  },
+  "counts": {
+    "pinyinChars": 8181,
+    "tigerCoreChars": 9767,
+    "tigerFullChars": 99144,
+    "tigerMultiCodeChars": 313,
+    "tigerCollisionGroups": 312,
+    "tigerFastSymbols": 28,
+    "articles": 8
+  }
+}

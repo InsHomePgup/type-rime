@@ -22,5 +22,6 @@
     "src/typed-router.d.ts",
     "src/auto-imports.d.ts",
     "src/components.d.ts"
-  ]
+  ],
+  "exclude": ["src/**/__tests__/*"]
 }

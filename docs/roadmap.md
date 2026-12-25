@@ -22,15 +22,15 @@
 
 **目标**：建立「项目自己当数据库」的数据管线，只读解析本地 `MyRimeConfig/rime/`，产出可验证的三大方案静态词库。
 
-- [ ] 定义核心静态库与方案类型（`src/engine/types.ts`，严格遵守 `erasableSyntaxOnly`）
-- [ ] 实现自然码双拼拼写代数（`src/engine/ziranma.ts`），包含标准码、零声母派生码与 26 键位图常量
-- [ ] 编写 `scripts/sync-rime.ts`（`pnpm sync:rime`），只读解析：
-  - `cn_dicts/8105.dict.yaml` → `public/data/pinyin-core.json`
-  - `core2022.dict.yaml` + `tiger.dict.yaml` + `opencc/hu_cf.txt` + `tiger.extended.dict.yaml` → `public/data/tiger-core.json` & `public/data/tiger-full.json`
-  - 内置精选文章语料 → `public/data/articles.json`
+- [x] 定义核心静态库与方案类型（`src/engine/types.ts`，严格遵守 `erasableSyntaxOnly`）
+- [x] 实现自然码双拼拼写代数（`src/engine/ziranma.ts`），包含标准码、零声母派生码与 26 键位图常量
+- [x] 编写 `scripts/sync-rime.ts`（`pnpm sync:rime`），只读解析：
+  - `cn_dicts/8105.dict.yaml` → `public/data/pinyin-core.json`（8,181 字，61.2 KB gzip）
+  - `core2022.dict.yaml` + `tiger.dict.yaml` + `opencc/hu_cf.txt` + `tiger.extended.dict.yaml` → `public/data/tiger-core.json`（9,767 字 + 28 快符，157.7 KB gzip）& `public/data/tiger-full.json`（99,144 字，1.37 MB gzip）
+  - 内置精选文章语料 → `public/data/articles.json`（8 篇，1.5 KB gzip）
   - 版本与统计汇总 → `public/data/meta.json`
-- [ ] 首页展示真实同步的三大方案词库统计（读取 `/data/meta.json`）
-- [ ] 编写 Vitest 单元测试验证自然码转换规则与生成词库关键样本（最简码、多音字、容错码）
+- [x] 首页展示真实同步的三大方案词库统计（读取 `/data/meta.json`）
+- [x] 编写 Vitest 单元测试验证自然码转换规则与生成词库关键样本（最简码、多音字、容错码）
 
 **验收标准**：`pnpm sync:rime` 生成完整 `public/data/*`；所有单测、`typecheck`、`lint`、`build` 通过。
 
