@@ -7,6 +7,14 @@ const links = [
     label: '练习台',
   },
   {
+    to: '/drills',
+    label: '专项训练',
+  },
+  {
+    to: '/articles',
+    label: '文章跟打',
+  },
+  {
     to: '/roadmap',
     label: '词库与路线图',
   },

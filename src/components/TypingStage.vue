@@ -36,6 +36,7 @@ const props = defineProps<{
 }>()
 
 const settings = useSettingsStore()
+const articlesStore = useArticlesStore()
 
 const HINT_OPTIONS: Array<{ id: HintMode, label: string }> = [
   { id: 'full', label: '全显' },
@@ -62,7 +63,12 @@ let hesitateTimer: ReturnType<typeof setTimeout> | null = null
 let pressedTimer: ReturnType<typeof setTimeout> | null = null
 let tickTimer: ReturnType<typeof setInterval> | null = null
 
-const presetOptions = computed(() => getPresetOptions(settings.state.scheme, props.articles))
+const allArticles = computed(() => [
+  ...articlesStore.customArticles,
+  ...props.articles,
+])
+
+const presetOptions = computed(() => getPresetOptions(settings.state.scheme, allArticles.value))
 
 const isActivelyTyping = computed(() => {
   return Boolean(snapshot.value && snapshot.value.elapsedMs > 0 && !snapshot.value.isFinished)
@@ -124,7 +130,7 @@ function loadNewDrill(): void {
     settings.state.presetId,
     settings.state.charCount,
     props.index,
-    props.articles,
+    allArticles.value,
   )
   startSession(drill.text, drill.title, drill.isArticle)
 }

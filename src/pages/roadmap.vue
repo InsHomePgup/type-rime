@@ -70,7 +70,7 @@ const phases = [
   {
     title: 'Phase 3 · 阶梯关卡与专项训练',
     desc: '一/二/三简、字根闪卡、双拼韵母、易混音、重码与文章跟打',
-    done: false,
+    done: true,
   },
   {
     title: 'Phase 4 · IndexedDB、FSRS 与复盘',
@@ -90,7 +90,7 @@ const phases = [
     <section class="flex flex-col gap-3 max-w-2xl">
       <Badge variant="secondary" class="gap-1.5 w-fit items-center">
         <Sparkles class="size-3.5" />
-        Phase 2 · 现代打字台已上线
+        Phase 3 · 专项训练与文章语料已上线
       </Badge>
       <h1 class="text-3xl tracking-tight font-bold">
         词库与开发路线图
