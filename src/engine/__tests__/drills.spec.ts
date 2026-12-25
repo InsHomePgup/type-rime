@@ -9,7 +9,18 @@ import {
   buildZiranmaFinalsDeck,
   createFlashcardSession,
 } from '../flashcard'
-import { buildDrillText, getPresetOptions, getSpecialDrillCatalog } from '../scheme'
+import {
+  DRILL_MASTERY_TARGET,
+  isDrillMastered,
+  mergeDrillRun,
+} from '../progress'
+import {
+  buildDrillText,
+  getNextTigerChunkPresetId,
+  getPresetOptions,
+  getSpecialDrillCatalog,
+  getTigerStageCatalog,
+} from '../scheme'
 
 const dataDir = path.resolve(import.meta.dirname, '../../../public/data')
 
@@ -110,5 +121,117 @@ describe('flashcard decks & session', () => {
     const snap = session.getSnapshot()
     expect(snap.isFinished).toBe(true)
     expect(snap.weakItems.length).toBeGreaterThanOrEqual(1)
+  })
+})
+
+describe('tiger top-1500 stages, no-duplicate shuffle & progress', () => {
+  it('splits top 1500 into 3 disjoint 500-char stages of 5×100 chunks', () => {
+    const stages = getTigerStageCatalog(index)
+    expect(stages.map(s => s.id)).toEqual([
+      'tiger-front-500',
+      'tiger-mid-500',
+      'tiger-back-500',
+    ])
+
+    const seen = new Set<string>()
+    for (const stage of stages) {
+      expect(stage.poolSize).toBe(500)
+      expect(stage.chunks).toHaveLength(5)
+      for (const chunk of stage.chunks) {
+        expect(chunk.poolSize).toBe(100)
+        expect(chunk.sampleChars).toHaveLength(8)
+        for (const [ch] of index.tigerEntries.slice(chunk.start, chunk.end)) {
+          expect(seen.has(ch)).toBe(false)
+          seen.add(ch)
+        }
+      }
+    }
+    expect(seen.size).toBe(1500)
+  })
+
+  it('draws unique characters without duplicates within a chunk pass', () => {
+    const front1Full = buildDrillText('tiger', 'tiger-front-1', 100, index, articles)
+    const front1Chars = [...front1Full.text]
+    expect(front1Chars).toHaveLength(100)
+    expect(new Set(front1Chars).size).toBe(100)
+    const expectedFront1 = new Set(index.tigerEntries.slice(0, 100).map(item => item[0]))
+    expect(new Set(front1Chars)).toEqual(expectedFront1)
+
+    const front1Half = buildDrillText('tiger', 'tiger-front-1', 50, index, articles)
+    const halfChars = [...front1Half.text]
+    expect(halfChars).toHaveLength(50)
+    expect(new Set(halfChars).size).toBe(50)
+    for (const ch of halfChars)
+      expect(expectedFront1.has(ch)).toBe(true)
+
+    const mid1Set = new Set(index.tigerEntries.slice(500, 600).map(item => item[0]))
+    const mid1 = [
+      ...buildDrillText('tiger', 'tiger-mid-1', 100, index, articles).text,
+    ]
+    expect(new Set(mid1)).toEqual(mid1Set)
+
+    const back5Set = new Set(index.tigerEntries.slice(1400, 1500).map(item => item[0]))
+    const back5 = [
+      ...buildDrillText('tiger', 'tiger-back-5', 100, index, articles).text,
+    ]
+    expect(new Set(back5)).toEqual(back5Set)
+
+    const mid500Set = new Set(index.tigerEntries.slice(500, 1000).map(item => item[0]))
+    const mid500 = [
+      ...buildDrillText('tiger', 'tiger-mid-500', 100, index, articles).text,
+    ]
+    expect(mid500).toHaveLength(100)
+    expect(new Set(mid500).size).toBe(100)
+    for (const ch of mid500)
+      expect(mid500Set.has(ch)).toBe(true)
+  })
+
+  it('progresses cleanly across chunks, 500-char merges, and freq-1500', () => {
+    expect(getNextTigerChunkPresetId('tiger-front-1')?.id).toBe('tiger-front-2')
+    expect(getNextTigerChunkPresetId('tiger-front-5')?.id).toBe('tiger-front-500')
+    expect(getNextTigerChunkPresetId('tiger-front-500')?.id).toBe('tiger-mid-1')
+    expect(getNextTigerChunkPresetId('tiger-back-5')?.id).toBe('tiger-back-500')
+    expect(getNextTigerChunkPresetId('tiger-back-500')?.id).toBe('freq-1500')
+    expect(getNextTigerChunkPresetId('freq-1500')).toBeNull()
+  })
+
+  it('merges drill progress records and evaluates mastery target', () => {
+    const first = mergeDrillRun(undefined, {
+      presetId: 'tiger-front-1',
+      cpm: 28,
+      accuracy: 94.5,
+      completedCount: 50,
+      isFullPack: false,
+      now: 1000,
+    })
+    expect(first.isNewBestCpm).toBe(false)
+    expect(first.next).toEqual({
+      presetId: 'tiger-front-1',
+      runs: 1,
+      fullPackRuns: 0,
+      totalChars: 50,
+      bestCpm: 28,
+      bestAccuracy: 94.5,
+      lastCpm: 28,
+      lastAccuracy: 94.5,
+      lastPracticedAt: 1000,
+    })
+    expect(isDrillMastered(first.next)).toBe(false)
+
+    const second = mergeDrillRun(first.next, {
+      presetId: 'tiger-front-1',
+      cpm: DRILL_MASTERY_TARGET.minCpm,
+      accuracy: DRILL_MASTERY_TARGET.minAccuracy,
+      completedCount: 100,
+      isFullPack: true,
+      now: 2000,
+    })
+    expect(second.isNewBestCpm).toBe(true)
+    expect(second.next.runs).toBe(2)
+    expect(second.next.fullPackRuns).toBe(1)
+    expect(second.next.totalChars).toBe(150)
+    expect(second.next.bestCpm).toBe(DRILL_MASTERY_TARGET.minCpm)
+    expect(second.next.bestAccuracy).toBe(DRILL_MASTERY_TARGET.minAccuracy)
+    expect(isDrillMastered(second.next)).toBe(true)
   })
 })

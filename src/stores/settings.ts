@@ -21,14 +21,22 @@ export const DEFAULT_SETTINGS: UserSettings = {
   skipPunctuation: true,
   keySound: false,
   zenMode: false,
-  charCount: 30,
-  presetId: 'freq-100',
+  charCount: 50,
+  presetId: 'tiger-front-1',
 }
 
 export const useSettingsStore = defineStore('settings', () => {
   const state = useStorage<UserSettings>('type-rime:settings:v2', { ...DEFAULT_SETTINGS }, localStorage, {
     mergeDefaults: true,
   })
+
+  // 迁移旧版默认预设与每轮字数
+  if (state.value.presetId === 'freq-100')
+    state.value.presetId = 'tiger-front-1'
+  else if (state.value.presetId === 'freq-500')
+    state.value.presetId = 'tiger-front-500'
+  if (state.value.charCount === 60)
+    state.value.charCount = 50
 
   function reset(): void {
     state.value = { ...DEFAULT_SETTINGS }

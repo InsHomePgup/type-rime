@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { DictionaryIndex } from '@/engine/dictionary'
+import type { PresetOption } from '@/engine/scheme'
 import type { ArticleItem, SchemeId } from '@/engine/types'
 import type { HintMode, TypingSession, TypingSnapshot } from '@/engine/typing-session'
 import {
+  ArrowRight,
+  CheckCircle2,
   Eye,
   RefreshCw,
   RotateCcw,
@@ -15,18 +18,24 @@ import { Card, CardContent } from '@/components/ui/card'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { DRILL_MASTERY_TARGET, isDrillMastered } from '@/engine/progress'
 import {
   buildDrillText,
+  getNextTigerChunkPresetId,
   getPresetOptions,
+  getTigerPresetPoolSize,
   SCHEME_META,
 } from '@/engine/scheme'
 import { SCHEME_IDS } from '@/engine/types'
 import { createTypingSession } from '@/engine/typing-session'
 import { playCommitSound, playErrorSound, playKeyClick } from '@/lib/sound'
+import { useDrillProgressStore } from '@/stores/drill-progress'
 
 const props = defineProps<{
   index: DictionaryIndex
@@ -35,6 +44,7 @@ const props = defineProps<{
 
 const settings = useSettingsStore()
 const articlesStore = useArticlesStore()
+const drillProgress = useDrillProgressStore()
 
 const HINT_OPTIONS: Array<{ id: HintMode, label: string }> = [
   { id: 'full', label: '全显' },
@@ -43,13 +53,22 @@ const HINT_OPTIONS: Array<{ id: HintMode, label: string }> = [
   { id: 'blind', label: '盲打' },
 ]
 
-const CHAR_COUNTS = [15, 30, 60, 100] as const
+const CHAR_COUNTS = [15, 30, 50, 100] as const
 
 const sessionRef = shallowRef<TypingSession | null>(null)
 const snapshot = ref<TypingSnapshot | null>(null)
 const currentTitle = ref('')
 const currentText = ref('')
 const isArticleMode = ref(false)
+const activePresetId = ref<string | null>(null)
+const hasRecordedCurrentRun = ref(false)
+const lastRunBadge = ref<{
+  runs: number
+  bestCpm: number
+  bestAccuracy: number
+  isNewBestCpm: boolean
+  mastered: boolean
+} | null>(null)
 const inputValue = ref('')
 const isComposing = ref(false)
 const compositionText = ref('')
@@ -68,6 +87,32 @@ const allArticles = computed(() => [
 ])
 
 const presetOptions = computed(() => getPresetOptions(settings.state.scheme, allArticles.value))
+
+const groupedPresetOptions = computed(() => {
+  const groups: Array<{ group: string, items: PresetOption[] }> = []
+  const byName = new Map<string, PresetOption[]>()
+  for (const opt of presetOptions.value) {
+    const key = opt.group ?? ''
+    let list = byName.get(key)
+    if (!list) {
+      list = []
+      byName.set(key, list)
+      groups.push({ group: key, items: list })
+    }
+    list.push(opt)
+  }
+  return groups
+})
+
+const hasPresetGroups = computed(() => {
+  return groupedPresetOptions.value.some(entry => entry.group.length > 0)
+})
+
+const nextTigerChunk = computed(() => {
+  if (settings.state.scheme !== 'tiger' || !activePresetId.value)
+    return null
+  return getNextTigerChunkPresetId(activePresetId.value)
+})
 
 const isActivelyTyping = computed(() => {
   return Boolean(snapshot.value && snapshot.value.elapsedMs > 0 && !snapshot.value.isFinished)
@@ -171,10 +216,18 @@ function syncSnapshot(): void {
   })
 }
 
-function startSession(text: string, title: string, isArticle: boolean): void {
+function startSession(
+  text: string,
+  title: string,
+  isArticle: boolean,
+  presetId: string | null,
+): void {
   currentText.value = text
   currentTitle.value = title
   isArticleMode.value = isArticle
+  activePresetId.value = presetId
+  hasRecordedCurrentRun.value = false
+  lastRunBadge.value = null
   inputValue.value = ''
   compositionText.value = ''
   isComposing.value = false
@@ -186,6 +239,37 @@ function startSession(text: string, title: string, isArticle: boolean): void {
   syncSnapshot()
   scheduleHesitateHint()
   focusInput()
+}
+
+function recordFinishedRunIfNeeded(): void {
+  const snap = snapshot.value
+  const presetId = activePresetId.value
+  if (!snap || !presetId || hasRecordedCurrentRun.value)
+    return
+  if (snap.completedCount === 0)
+    return
+  if (snap.completedCount < 10 && snap.completedCount < snap.totalTypableCount)
+    return
+
+  hasRecordedCurrentRun.value = true
+  const poolSize = settings.state.scheme === 'tiger'
+    ? getTigerPresetPoolSize(presetId, props.index)
+    : null
+  const isFullPack = Boolean(poolSize && snap.completedCount >= poolSize)
+  const { next, isNewBestCpm } = drillProgress.recordRun({
+    presetId,
+    cpm: snap.cpm,
+    accuracy: snap.accuracy,
+    completedCount: snap.completedCount,
+    isFullPack,
+  })
+  lastRunBadge.value = {
+    runs: next.runs,
+    bestCpm: next.bestCpm,
+    bestAccuracy: next.bestAccuracy,
+    isNewBestCpm,
+    mastered: isDrillMastered(next),
+  }
 }
 
 function loadNewDrill(): void {
@@ -201,7 +285,7 @@ function loadNewDrill(): void {
     props.index,
     allArticles.value,
   )
-  startSession(drill.text, drill.title, drill.isArticle)
+  startSession(drill.text, drill.title, drill.isArticle, settings.state.presetId)
 }
 
 function loadNextDrill(): void {
@@ -220,12 +304,18 @@ function loadNextDrill(): void {
   loadNewDrill()
 }
 
+function goToNextTigerChunk(): void {
+  if (!nextTigerChunk.value)
+    return
+  settings.state.presetId = nextTigerChunk.value.id
+}
+
 function restartCurrent(): void {
   if (!currentText.value) {
     loadNewDrill()
     return
   }
-  startSession(currentText.value, currentTitle.value, isArticleMode.value)
+  startSession(currentText.value, currentTitle.value, isArticleMode.value, activePresetId.value)
 }
 
 function practiceWeakChars(): void {
@@ -240,7 +330,7 @@ function practiceWeakChars(): void {
   for (let i = 0; i < targetLen; i++) {
     repeated.push(pool[i % pool.length]!)
   }
-  startSession(repeated.join(''), '本轮错慢字强化', false)
+  startSession(repeated.join(''), '本轮错慢字强化', false, null)
 }
 
 function switchScheme(scheme: SchemeId): void {
@@ -251,7 +341,7 @@ function switchScheme(scheme: SchemeId): void {
   const valid = nextOptions.some(opt => opt.id === settings.state.presetId)
   if (!valid) {
     const nextPreset = scheme === 'tiger'
-      ? 'freq-100'
+      ? 'tiger-front-1'
       : (nextOptions[0]?.id ?? 'article:freq-01')
     settings.state.presetId = nextPreset
     // presetId 变更会自动触发 watch 调用 loadNewDrill
@@ -266,6 +356,7 @@ function forceFinishRun(): void {
   sessionRef.value.forceFinish()
   clearHesitateTimer()
   syncSnapshot()
+  recordFinishedRunIfNeeded()
 }
 
 function triggerErrorFeedback(): void {
@@ -301,6 +392,7 @@ function applyTypedText(rawText: string): void {
     if (settings.state.keySound)
       playCommitSound()
     clearHesitateTimer()
+    recordFinishedRunIfNeeded()
     return
   }
 
@@ -421,13 +513,25 @@ onUnmounted(() => {
       <!-- Preset & count -->
       <div class="flex flex-wrap gap-2 items-center">
         <Select v-model="settings.state.presetId">
-          <SelectTrigger class="text-xs h-9 w-52 sm:text-sm">
+          <SelectTrigger class="text-xs h-9 w-56 sm:text-sm sm:w-64">
             <SelectValue placeholder="选择练习内容" />
           </SelectTrigger>
-          <SelectContent>
-            <SelectItem v-for="opt in presetOptions" :key="opt.id" :value="opt.id">
-              {{ opt.label }}
-            </SelectItem>
+          <SelectContent class="max-h-96">
+            <template v-if="hasPresetGroups">
+              <SelectGroup v-for="entry in groupedPresetOptions" :key="entry.group">
+                <SelectLabel v-if="entry.group" class="text-xs text-muted-foreground">
+                  {{ entry.group }}
+                </SelectLabel>
+                <SelectItem v-for="opt in entry.items" :key="opt.id" :value="opt.id">
+                  {{ opt.label }}
+                </SelectItem>
+              </SelectGroup>
+            </template>
+            <template v-else>
+              <SelectItem v-for="opt in presetOptions" :key="opt.id" :value="opt.id">
+                {{ opt.label }}
+              </SelectItem>
+            </template>
           </SelectContent>
         </Select>
 
@@ -758,13 +862,54 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <div
+            v-if="lastRunBadge"
+            class="px-4 py-3 border rounded-xl bg-muted/25 flex flex-wrap gap-3 items-center justify-between"
+          >
+            <div class="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 items-center tabular-nums">
+              <span>
+                本组已练 <strong class="text-foreground">{{ lastRunBadge.runs }}</strong> 次
+              </span>
+              <span>
+                历史最高 <strong class="text-foreground">{{ lastRunBadge.bestCpm }}</strong> 字/分
+              </span>
+              <span>
+                最佳准确率 <strong class="text-foreground">{{ lastRunBadge.bestAccuracy }}%</strong>
+              </span>
+              <span class="text-muted-foreground/80">
+                （参考线 ≥{{ DRILL_MASTERY_TARGET.minCpm }} 字/分 · ≥{{ DRILL_MASTERY_TARGET.minAccuracy }}%）
+              </span>
+            </div>
+            <div class="flex flex-wrap gap-2 items-center">
+              <Badge v-if="lastRunBadge.isNewBestCpm" variant="secondary" class="text-[11px]">
+                新速度纪录
+              </Badge>
+              <Badge
+                v-if="lastRunBadge.mastered"
+                variant="secondary"
+                class="text-[11px] text-emerald-700 bg-emerald-500/12 flex gap-1 items-center dark:text-emerald-400"
+              >
+                <CheckCircle2 class="size-3.5" />
+                已达参考线
+              </Badge>
+            </div>
+          </div>
+
           <div class="flex flex-wrap gap-3 items-center">
             <Button @click="loadNextDrill">
               {{ isArticleMode ? '下一篇文章 (Enter)' : '再来一组 (Enter)' }}
             </Button>
             <Button
-              v-if="settings.state.scheme === 'tiger' && snapshot.weakChars.length > 0"
+              v-if="nextTigerChunk"
               variant="secondary"
+              @click="goToNextTigerChunk"
+            >
+              进入下一包：{{ nextTigerChunk.label }}
+              <ArrowRight class="ml-1 size-3.5" />
+            </Button>
+            <Button
+              v-if="settings.state.scheme === 'tiger' && snapshot.weakChars.length > 0"
+              variant="outline"
               @click="practiceWeakChars"
             >
               专练本轮错/慢字

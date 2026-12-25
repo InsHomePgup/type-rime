@@ -50,12 +50,148 @@ export interface TargetCharHint {
   tigerOmittedSuffix?: string
 }
 
+export interface TigerChunkDef {
+  id: string
+  stageId: string
+  indexInStage: number
+  label: string
+  shortLabel: string
+  rangeLabel: string
+  start: number
+  end: number
+}
+
+export interface TigerStageDef {
+  id: string
+  title: string
+  rangeLabel: string
+  badge: string
+  description: string
+  start: number
+  end: number
+  chunks: readonly TigerChunkDef[]
+}
+
+export interface TigerChunkCard extends TigerChunkDef {
+  poolSize: number
+  sampleChars: string[]
+}
+
+export interface TigerStageCard extends Omit<TigerStageDef, 'chunks'> {
+  poolSize: number
+  chunks: TigerChunkCard[]
+}
+
+function buildStageChunks(
+  stageId: string,
+  stageLabel: string,
+  prefix: string,
+  baseStart: number,
+): readonly TigerChunkDef[] {
+  return Array.from({ length: 5 }, (_, idx) => {
+    const start = baseStart + idx * 100
+    const end = start + 100
+    const num = idx + 1
+    return {
+      id: `${prefix}-${num}`,
+      stageId,
+      indexInStage: num,
+      label: `${stageLabel} · 第${num}组 (${start + 1}-${end})`,
+      shortLabel: `第${num}组`,
+      rangeLabel: `${start + 1}–${end}`,
+      start,
+      end,
+    }
+  })
+}
+
+export const TIGER_FREQ_STAGES: readonly TigerStageDef[] = [
+  {
+    id: 'tiger-front-500',
+    title: '前 500',
+    rangeLabel: '1–500',
+    badge: '基础高频',
+    description: '日常文本覆盖率最高的 500 字，先按每 100 字练到无思考条件反射，再整段合练。',
+    start: 0,
+    end: 500,
+    chunks: buildStageChunks('tiger-front-500', '前500', 'tiger-front', 0),
+  },
+  {
+    id: 'tiger-mid-500',
+    title: '中 500',
+    rangeLabel: '501–1000',
+    badge: '次高频提速',
+    description: '次高频主力汉字，巩固二简与三简「出简不出全」，拉开打字速度差距。',
+    start: 500,
+    end: 1000,
+    chunks: buildStageChunks('tiger-mid-500', '中500', 'tiger-mid', 500),
+  },
+  {
+    id: 'tiger-back-500',
+    title: '后 500',
+    rangeLabel: '1001–1500',
+    badge: '常用字封顶',
+    description: '完成常用前 1500 字闭环，彻底消灭日常写作里的拆字盲区与卡顿字。',
+    start: 1000,
+    end: 1500,
+    chunks: buildStageChunks('tiger-back-500', '后500', 'tiger-back', 1000),
+  },
+]
+
+const TIGER_STAGE_MAP = new Map<string, TigerStageDef>(
+  TIGER_FREQ_STAGES.map(stage => [stage.id, stage]),
+)
+
+const TIGER_CHUNK_MAP = new Map<string, TigerChunkDef>(
+  TIGER_FREQ_STAGES.flatMap(stage => stage.chunks.map(chunk => [chunk.id, chunk])),
+)
+
 export interface SpecialDrillCard {
   id: string
   title: string
   badge: string
   description: string
   poolSize: number
+  section: 'shortcut' | 'painpoint' | 'stage' | 'advanced'
+}
+
+export function getTigerStageCatalog(index: DictionaryIndex): TigerStageCard[] {
+  const entries = index.tigerEntries
+  const total = entries.length
+  return TIGER_FREQ_STAGES.map(stage => ({
+    id: stage.id,
+    title: stage.title,
+    rangeLabel: stage.rangeLabel,
+    badge: stage.badge,
+    description: stage.description,
+    start: stage.start,
+    end: stage.end,
+    poolSize: Math.max(0, Math.min(stage.end, total) - stage.start),
+    chunks: stage.chunks.map(chunk => ({
+      ...chunk,
+      poolSize: Math.max(0, Math.min(chunk.end, total) - chunk.start),
+      sampleChars: entries.slice(chunk.start, Math.min(chunk.start + 8, chunk.end)).map(item => item[0]),
+    })),
+  }))
+}
+
+const TIGER_CHUNK_PROGRESSION: readonly { id: string, label: string }[] = [
+  ...TIGER_FREQ_STAGES.flatMap(stage => [
+    ...stage.chunks.map(chunk => ({ id: chunk.id, label: chunk.label })),
+    { id: stage.id, label: `${stage.title} 合练` },
+  ]),
+  { id: 'freq-1500', label: '前 1500 综合' },
+]
+
+export function getTigerChunkProgression(): readonly { id: string, label: string }[] {
+  return TIGER_CHUNK_PROGRESSION
+}
+
+export function getNextTigerChunkPresetId(presetId: string): { id: string, label: string } | null {
+  const idx = TIGER_CHUNK_PROGRESSION.findIndex(item => item.id === presetId)
+  if (idx === -1 || idx + 1 >= TIGER_CHUNK_PROGRESSION.length)
+    return null
+  return TIGER_CHUNK_PROGRESSION[idx + 1] ?? null
 }
 
 export function getCandidateSelectorLabel(scheme: SchemeId, rank: number): string {
@@ -207,20 +343,20 @@ export function isChinesePunctuation(char: string): boolean {
   return PUNCTUATION_RE.test(char)
 }
 
-function pickRandomSequence(pool: string[], count: number): string {
-  if (pool.length === 0)
+function pickShuffledSequence(pool: readonly string[], count: number): string {
+  if (pool.length === 0 || count <= 0)
     return ''
   const result: string[] = []
-  let prev = ''
-  for (let i = 0; i < count; i++) {
-    let pick = pool[Math.floor(Math.random() * pool.length)]!
-    if (pool.length > 1 && pick === prev) {
-      pick = pool[(pool.indexOf(pick) + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length]!
+  while (result.length < count) {
+    const pass = shuffleArray(pool)
+    if (result.length > 0 && pass.length > 1 && pass[0] === result[result.length - 1]) {
+      const tmp = pass[0]!
+      pass[0] = pass[1]!
+      pass[1] = tmp
     }
-    result.push(pick)
-    prev = pick
+    result.push(...pass)
   }
-  return result.join('')
+  return result.slice(0, count).join('')
 }
 
 function shuffleArray<T>(items: readonly T[]): T[] {
@@ -287,10 +423,45 @@ function getTigerSpecialPool(
   return null
 }
 
+export function getTigerPresetPoolSize(presetId: string, index: DictionaryIndex): number | null {
+  const chunk = TIGER_CHUNK_MAP.get(presetId)
+  if (chunk)
+    return Math.max(0, Math.min(chunk.end, index.tigerEntries.length) - chunk.start)
+
+  const stage = TIGER_STAGE_MAP.get(presetId)
+  if (stage)
+    return Math.max(0, Math.min(stage.end, index.tigerEntries.length) - stage.start)
+
+  if (presetId === 'tiger-one')
+    return index.tigerOneKeyChars.length
+
+  const special = getTigerSpecialPool(presetId, index)
+  if (special)
+    return special.pool.length
+
+  if (presetId === 'tiger-collision') {
+    const groups = getTigerCollisionGroups(index)
+    return groups.reduce((sum, g) => sum + Math.min(3, g.length), 0)
+  }
+
+  const sizeMap: Record<string, number> = {
+    'freq-100': 100,
+    'freq-500': 500,
+    'freq-1500': 1500,
+    'freq-3000': 3000,
+    'freq-all': index.tigerEntries.length,
+  }
+  if (presetId in sizeMap)
+    return Math.min(sizeMap[presetId]!, index.tigerEntries.length)
+
+  return null
+}
+
 export interface PresetOption {
   id: string
   label: string
   isArticle: boolean
+  group?: string
 }
 
 /**
@@ -302,24 +473,89 @@ export function getPresetOptions(scheme: SchemeId, articles: ArticleItem[]): Pre
     id: `article:${article.id}`,
     label: `文章 · ${article.title}`,
     isArticle: true,
+    group: scheme === 'tiger'
+      ? '文章跟打'
+      : undefined,
   }))
 
   if (scheme !== 'tiger') {
     return articleOptions
   }
 
+  const stageOptions: PresetOption[] = TIGER_FREQ_STAGES.flatMap((stage) => {
+    const group = `${stage.title}（#${stage.rangeLabel}）`
+    return [
+      ...stage.chunks.map(chunk => ({
+        id: chunk.id,
+        label: chunk.label,
+        isArticle: false,
+        group,
+      })),
+      {
+        id: stage.id,
+        label: `${stage.title} 合练 (${stage.rangeLabel.replace('–', '-')})`,
+        isArticle: false,
+        group,
+      },
+    ]
+  })
+
   return [
-    { id: 'tiger-one', label: '虎码 · 一简 26 字', isArticle: false },
-    { id: 'tiger-two', label: '虎码 · 二简字专项', isArticle: false },
-    { id: 'tiger-three', label: '虎码 · 三简字专项', isArticle: false },
-    { id: 'tiger-four', label: '虎码 · 四码全码专项', isArticle: false },
-    { id: 'tiger-collision', label: '虎码 · 常用重码选重', isArticle: false },
-    { id: 'tiger-multi', label: '虎码 · 容错多码字', isArticle: false },
-    { id: 'freq-100', label: '高频前 100 字', isArticle: false },
-    { id: 'freq-500', label: '高频前 500 字', isArticle: false },
-    { id: 'freq-1500', label: '常用前 1500 字', isArticle: false },
-    { id: 'freq-3000', label: '常用前 3000 字', isArticle: false },
-    { id: 'freq-all', label: '全部常用字库', isArticle: false },
+    ...stageOptions,
+    {
+      id: 'tiger-one',
+      label: '虎码 · 一简 26 字',
+      isArticle: false,
+      group: '简码与痛点专项',
+    },
+    {
+      id: 'tiger-two',
+      label: '虎码 · 二简字专项',
+      isArticle: false,
+      group: '简码与痛点专项',
+    },
+    {
+      id: 'tiger-three',
+      label: '虎码 · 三简字专项',
+      isArticle: false,
+      group: '简码与痛点专项',
+    },
+    {
+      id: 'tiger-four',
+      label: '虎码 · 四码全码专项',
+      isArticle: false,
+      group: '简码与痛点专项',
+    },
+    {
+      id: 'tiger-collision',
+      label: '虎码 · 常用重码选重',
+      isArticle: false,
+      group: '简码与痛点专项',
+    },
+    {
+      id: 'tiger-multi',
+      label: '虎码 · 容错多码字',
+      isArticle: false,
+      group: '简码与痛点专项',
+    },
+    {
+      id: 'freq-1500',
+      label: '前 1500 综合',
+      isArticle: false,
+      group: '大词池综合',
+    },
+    {
+      id: 'freq-3000',
+      label: '常用前 3000 字',
+      isArticle: false,
+      group: '大词池综合',
+    },
+    {
+      id: 'freq-all',
+      label: '全部常用字库',
+      isArticle: false,
+      group: '大词池综合',
+    },
     ...articleOptions,
   ]
 }
@@ -346,6 +582,7 @@ export function getSpecialDrillCatalog(
       badge: '核心肌肉记忆',
       description: '一码一字高频基石，练到条件反射即可大幅拉高击键速度。',
       poolSize: index.tigerOneKeyChars.length,
+      section: 'shortcut',
     },
     {
       id: 'tiger-two',
@@ -353,6 +590,7 @@ export function getSpecialDrillCatalog(
       badge: '提速关键',
       description: '优先抽取最高频的 400 个二码最简字，强化「出简不出全」习惯。',
       poolSize: Math.min(400, twoCount),
+      section: 'shortcut',
     },
     {
       id: 'tiger-three',
@@ -360,6 +598,7 @@ export function getSpecialDrillCatalog(
       badge: '中坚字库',
       description: '高频 500 个三码字，减少习惯性多敲第四码的冗余击键。',
       poolSize: Math.min(500, threeCount),
+      section: 'shortcut',
     },
     {
       id: 'tiger-four',
@@ -367,6 +606,7 @@ export function getSpecialDrillCatalog(
       badge: '拆字功底',
       description: '高频 500 个四码全码字，扎实锤炼取码规则与末码识别。',
       poolSize: Math.min(500, fourCount),
+      section: 'painpoint',
     },
     {
       id: 'tiger-collision',
@@ -374,6 +614,7 @@ export function getSpecialDrillCatalog(
       badge: '实战痛点',
       description: '将同码重码组交叉编排，高频训练 ; 次选与 \' 三选肌肉记忆。',
       poolSize: collisionGroups.length,
+      section: 'painpoint',
     },
     {
       id: 'tiger-multi',
@@ -381,27 +622,23 @@ export function getSpecialDrillCatalog(
       badge: 'Rime 同步',
       description: 'core2022 内自带容错多码的单字，两种合法码均判定正确。',
       poolSize: multiCount,
+      section: 'painpoint',
     },
-    {
-      id: 'freq-100',
-      title: '高频前 100 字',
-      badge: '入门必刷',
-      description: '覆盖日常极高频单字，先建立稳定无思考的击键节奏。',
-      poolSize: Math.min(100, totalCount),
-    },
-    {
-      id: 'freq-500',
-      title: '高频前 500 字',
-      badge: '进阶提速',
-      description: '日常阅读覆盖率极高，巩固肌肉记忆与连击流畅度。',
-      poolSize: Math.min(500, totalCount),
-    },
+    ...TIGER_FREQ_STAGES.map(stage => ({
+      id: stage.id,
+      title: `${stage.title} 合练`,
+      badge: stage.badge,
+      description: stage.description,
+      poolSize: Math.max(0, Math.min(stage.end, totalCount) - stage.start),
+      section: 'stage' as const,
+    })),
     {
       id: 'freq-1500',
-      title: '常用前 1500 字',
-      badge: '实战主力',
-      description: '贴近真实写作与聊天场景，发现中低频薄弱字。',
+      title: '前 1500 综合',
+      badge: '周期验收',
+      description: '覆盖前、中、后 500 全部常用字，用于整周期速度与卡顿验收。',
       poolSize: Math.min(1500, totalCount),
+      section: 'advanced',
     },
     {
       id: 'freq-3000',
@@ -409,6 +646,15 @@ export function getSpecialDrillCatalog(
       badge: '高手挑战',
       description: '大范围常用汉字检验，压低回改率与卡顿延迟。',
       poolSize: Math.min(3000, totalCount),
+      section: 'advanced',
+    },
+    {
+      id: 'freq-all',
+      title: '全部常用字库',
+      badge: '极限覆盖',
+      description: 'core2022 全量字池乱序抽查，全面检阅拆字功底。',
+      poolSize: totalCount,
+      section: 'advanced',
     },
   ]
 }
@@ -442,6 +688,26 @@ export function buildDrillText(
     }
   }
 
+  const chunk = TIGER_CHUNK_MAP.get(presetId)
+  if (chunk) {
+    const pool = index.tigerEntries.slice(chunk.start, chunk.end).map(item => item[0])
+    return {
+      title: chunk.label,
+      text: pickShuffledSequence(pool, Math.max(1, count)),
+      isArticle: false,
+    }
+  }
+
+  const stage = TIGER_STAGE_MAP.get(presetId)
+  if (stage) {
+    const pool = index.tigerEntries.slice(stage.start, stage.end).map(item => item[0])
+    return {
+      title: `${stage.title} 合练 (${stage.rangeLabel})`,
+      text: pickShuffledSequence(pool, Math.max(1, count)),
+      isArticle: false,
+    }
+  }
+
   // 虎码重码组：交叉编排同码字，重点强化 ; / ' 选重
   if (presetId === 'tiger-collision') {
     const groups = shuffleArray(getTigerCollisionGroups(index))
@@ -469,12 +735,9 @@ export function buildDrillText(
     const pool = index.tigerOneKeyChars.length > 0
       ? index.tigerOneKeyChars
       : ['的', '一', '是']
-    const text = count <= pool.length
-      ? shuffleArray(pool).slice(0, count).join('')
-      : pickRandomSequence(pool, count)
     return {
       title: '虎码一简 26 字',
-      text,
+      text: pickShuffledSequence(pool, Math.max(1, count)),
       isArticle: false,
     }
   }
@@ -483,7 +746,7 @@ export function buildDrillText(
   if (special) {
     return {
       title: special.title,
-      text: pickRandomSequence(special.pool, Math.max(1, count)),
+      text: pickShuffledSequence(special.pool, Math.max(1, count)),
       isArticle: false,
     }
   }
@@ -502,8 +765,10 @@ export function buildDrillText(
   return {
     title: presetId === 'freq-all'
       ? '全部常用字库'
-      : `高频前 ${poolSize} 字`,
-    text: pickRandomSequence(pool, Math.max(1, count)),
+      : (presetId === 'freq-1500'
+          ? '前 1500 综合'
+          : `高频前 ${poolSize} 字`),
+    text: pickShuffledSequence(pool, Math.max(1, count)),
     isArticle: false,
   }
 }

@@ -2,7 +2,7 @@
 import type { LoadedCoreData } from '@/engine/dictionary'
 import type { FlashcardItem, FlashcardMode } from '@/engine/flashcard'
 import type { SchemeId } from '@/engine/types'
-import { ArrowRight, BookOpen, Loader2, Sparkles } from '@lucide/vue'
+import { ArrowRight, BookOpen, CheckCircle2, Loader2, RotateCcw, Sparkles } from '@lucide/vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,12 +11,19 @@ import {
   buildTigerSymbolsDeck,
   buildZiranmaFinalsDeck,
 } from '@/engine/flashcard'
-import { getSpecialDrillCatalog, SCHEME_META } from '@/engine/scheme'
+import { DRILL_MASTERY_TARGET, isDrillMastered } from '@/engine/progress'
+import {
+  getSpecialDrillCatalog,
+  getTigerStageCatalog,
+  SCHEME_META,
+} from '@/engine/scheme'
 import { SCHEME_IDS } from '@/engine/types'
 import { ZIRANMA_KEYMAP } from '@/engine/ziranma'
+import { useDrillProgressStore } from '@/stores/drill-progress'
 
 const settings = useSettingsStore()
 const articlesStore = useArticlesStore()
+const drillProgress = useDrillProgressStore()
 const router = useRouter()
 
 const data = shallowRef<LoadedCoreData | null>(null)
@@ -29,6 +36,8 @@ const activeFlashcard = shallowRef<{
   items: FlashcardItem[]
   scheme: SchemeId
 } | null>(null)
+
+const CHAR_COUNTS = [15, 30, 50, 100] as const
 
 const ROWS = [
   [
@@ -84,6 +93,56 @@ const drillCatalog = computed(() => {
     return []
   return getSpecialDrillCatalog(settings.state.scheme, data.value.index)
 })
+
+const tigerStages = computed(() => {
+  if (!data.value)
+    return []
+  return getTigerStageCatalog(data.value.index)
+})
+
+const coreSpecialDrills = computed(() => {
+  return drillCatalog.value.filter(card => card.section === 'shortcut' || card.section === 'painpoint')
+})
+
+const freq1500Card = computed(() => {
+  return drillCatalog.value.find(card => card.id === 'freq-1500') ?? null
+})
+
+const advancedPoolDrills = computed(() => {
+  return drillCatalog.value.filter(card => card.section === 'advanced' && card.id !== 'freq-1500')
+})
+
+const chunkProgressSummary = computed(() => {
+  let practiced = 0
+  let mastered = 0
+  let total = 0
+  for (const stage of tigerStages.value) {
+    for (const chunk of stage.chunks) {
+      total++
+      const rec = drillProgress.getRecord(chunk.id)
+      if (rec && rec.runs > 0)
+        practiced++
+      if (isDrillMastered(rec))
+        mastered++
+    }
+  }
+  return { practiced, mastered, total }
+})
+
+const hasAnyProgress = computed(() => Object.keys(drillProgress.records).length > 0)
+const confirmingClear = ref(false)
+
+function stageMasteredCount(stageId: string): number {
+  const stage = tigerStages.value.find(item => item.id === stageId)
+  if (!stage)
+    return 0
+  return stage.chunks.filter(chunk => isDrillMastered(drillProgress.getRecord(chunk.id))).length
+}
+
+function clearProgressConfirmed(): void {
+  drillProgress.clearAll()
+  confirmingClear.value = false
+}
 
 function startSpecialDrill(presetId: string): void {
   settings.state.presetId = presetId
@@ -167,7 +226,7 @@ onMounted(async () => {
           </h1>
           <p class="text-sm text-muted-foreground">
             {{ settings.state.scheme === 'tiger'
-              ? '虎码支持乱序单字阶梯/专项突破与文章跟打。'
+              ? '按「前 500 / 中 500 / 后 500」拆成 5×100 乱序子包，循序攻克前 1500 常用字。'
               : '全拼与自然码双拼以词组、整句上下文为主，推荐直接通过文章跟打提速。' }}
           </p>
         </div>
@@ -188,32 +247,211 @@ onMounted(async () => {
         </div>
       </div>
 
-      <!-- Tiger quick tool + single-char catalog -->
+      <!-- Tiger structured training cycle -->
       <template v-if="settings.state.scheme === 'tiger'">
-        <Card>
-          <CardContent class="flex flex-wrap gap-4 items-center justify-between">
+        <!-- Section 1: Top 1500 structured cycle -->
+        <section class="flex flex-col gap-4">
+          <div class="flex flex-wrap gap-4 items-end justify-between">
             <div class="flex flex-col gap-1">
-              <div class="text-sm font-semibold flex gap-2 items-center">
-                <Sparkles class="text-primary size-4" />
-                虎码 `;` 快符标点闪卡
-              </div>
+              <h2 class="text-lg tracking-tight font-semibold">
+                前 1500 周期训练（前 / 中 / 后 500 · 5×100 乱序切片）
+              </h2>
               <p class="text-xs text-muted-foreground">
-                直接使用 Rime 配置里的 {{ data.index.tigerFastSymbols.length }} 个 `;` 引导常用中文标点进行速记。
+                按 Rime 真实字频切分，每 500 字拆成 5×100 子包；单轮内无重复洗牌，熟一包再进下一包。参考达标线：≥{{ DRILL_MASTERY_TARGET.minCpm }} 字/分 且 准确率 ≥{{ DRILL_MASTERY_TARGET.minAccuracy }}%。
               </p>
             </div>
-            <Button size="sm" @click="startTigerSymbolsFlashcard">
-              开始快符闪卡
-            </Button>
-          </CardContent>
-        </Card>
 
+            <div class="flex flex-wrap gap-2.5 items-center">
+              <Badge variant="secondary" class="text-xs font-normal tabular-nums">
+                已练 {{ chunkProgressSummary.practiced }}/{{ chunkProgressSummary.total }} 组 · 参考达标 {{ chunkProgressSummary.mastered }}/{{ chunkProgressSummary.total }} 组
+              </Badge>
+
+              <div class="flex gap-1.5 items-center" title="选 100 字可一次性无重复刷完整包">
+                <span class="text-xs text-muted-foreground">每轮字数</span>
+                <div class="p-0.5 border rounded-lg bg-muted/40 flex gap-0.5 items-center">
+                  <button
+                    v-for="n in CHAR_COUNTS"
+                    :key="n"
+                    type="button"
+                    class="text-xs px-2.5 py-1 rounded-md transition-colors tabular-nums"
+                    :class="settings.state.charCount === n
+                      ? 'bg-background text-foreground font-medium shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'"
+                    @click="settings.state.charCount = n"
+                  >
+                    {{ n }}
+                  </button>
+                </div>
+              </div>
+
+              <template v-if="hasAnyProgress">
+                <div v-if="confirmingClear" class="flex gap-1 items-center">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    class="text-xs h-8"
+                    @click="clearProgressConfirmed"
+                  >
+                    确认清空
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class="text-xs text-muted-foreground h-8"
+                    @click="confirmingClear = false"
+                  >
+                    取消
+                  </Button>
+                </div>
+                <Button
+                  v-else
+                  variant="ghost"
+                  size="sm"
+                  class="text-xs text-muted-foreground h-8"
+                  @click="confirmingClear = true"
+                >
+                  <RotateCcw class="mr-1 size-3.5" />
+                  清空记录
+                </Button>
+              </template>
+            </div>
+          </div>
+
+          <Card v-for="stage in tigerStages" :key="stage.id">
+            <CardHeader class="pb-3 flex flex-row flex-wrap gap-3 items-start justify-between">
+              <div class="flex flex-col gap-1">
+                <div class="flex flex-wrap gap-2 items-center">
+                  <CardTitle class="text-base">
+                    {{ stage.title }}
+                  </CardTitle>
+                  <Badge variant="outline" class="text-[11px] font-mono">
+                    #{{ stage.rangeLabel }}
+                  </Badge>
+                  <Badge variant="secondary" class="text-[11px]">
+                    {{ stage.badge }}
+                  </Badge>
+                  <span class="text-xs text-muted-foreground tabular-nums">
+                    {{ stageMasteredCount(stage.id) }}/5 组达标
+                  </span>
+                </div>
+                <CardDescription class="text-xs leading-relaxed">
+                  {{ stage.description }}
+                </CardDescription>
+              </div>
+
+              <div class="flex flex-wrap gap-2 items-center">
+                <span
+                  v-if="drillProgress.getRecord(stage.id)"
+                  class="text-xs text-muted-foreground tabular-nums"
+                >
+                  已练 {{ drillProgress.getRecord(stage.id)!.runs }} 次 · 最高 {{ drillProgress.getRecord(stage.id)!.bestCpm }} 字/分
+                </span>
+                <Button size="sm" variant="outline" @click="startSpecialDrill(stage.id)">
+                  整 500 合练
+                  <ArrowRight class="ml-1 size-3.5" />
+                </Button>
+              </div>
+            </CardHeader>
+
+            <CardContent>
+              <div class="gap-3 grid grid-cols-1 lg:grid-cols-5 sm:grid-cols-2">
+                <button
+                  v-for="chunk in stage.chunks"
+                  :key="chunk.id"
+                  type="button"
+                  class="group p-3.5 text-left border rounded-xl bg-background flex flex-col gap-2.5 transition-all hover:border-primary/50 hover:bg-accent/40"
+                  :class="isDrillMastered(drillProgress.getRecord(chunk.id))
+                    ? 'border-emerald-500/45 bg-emerald-500/[0.03]'
+                    : ''"
+                  @click="startSpecialDrill(chunk.id)"
+                >
+                  <div class="flex gap-2 items-center justify-between">
+                    <span class="text-sm font-semibold">{{ chunk.shortLabel }}</span>
+                    <div class="flex gap-1 items-center">
+                      <span class="text-[11px] text-muted-foreground font-mono">
+                        {{ chunk.rangeLabel }}
+                      </span>
+                      <CheckCircle2
+                        v-if="isDrillMastered(drillProgress.getRecord(chunk.id))"
+                        class="text-emerald-600 size-3.5 dark:text-emerald-400"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="text-xs text-muted-foreground tracking-wider truncate">
+                    {{ chunk.sampleChars.join(' ') }}
+                  </div>
+
+                  <div
+                    v-if="drillProgress.getRecord(chunk.id)"
+                    class="text-[11px] text-muted-foreground mt-auto pt-1 border-t tabular-nums"
+                  >
+                    已练 {{ drillProgress.getRecord(chunk.id)!.runs }} 次 · {{ drillProgress.getRecord(chunk.id)!.bestCpm }} 字/分 · {{ drillProgress.getRecord(chunk.id)!.bestAccuracy }}%
+                  </div>
+                  <div
+                    v-else
+                    class="text-[11px] text-muted-foreground/80 mt-auto pt-1 border-t group-hover:text-primary"
+                  >
+                    未练习 · 点击开始
+                  </div>
+                </button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card v-if="freq1500Card" class="transition-colors hover:border-primary/40">
+            <CardContent class="flex flex-wrap gap-4 items-center justify-between">
+              <div class="flex flex-col gap-1">
+                <div class="text-sm font-semibold flex flex-wrap gap-2 items-center">
+                  {{ freq1500Card.title }}
+                  <Badge variant="secondary" class="text-[11px]">
+                    {{ freq1500Card.badge }}
+                  </Badge>
+                  <span
+                    v-if="drillProgress.getRecord(freq1500Card.id)"
+                    class="text-xs text-muted-foreground font-normal tabular-nums"
+                  >
+                    已练 {{ drillProgress.getRecord(freq1500Card.id)!.runs }} 次 · 最高 {{ drillProgress.getRecord(freq1500Card.id)!.bestCpm }} 字/分 · 最佳 {{ drillProgress.getRecord(freq1500Card.id)!.bestAccuracy }}%
+                  </span>
+                </div>
+                <p class="text-xs text-muted-foreground">
+                  {{ freq1500Card.description }}
+                </p>
+              </div>
+              <Button size="sm" @click="startSpecialDrill(freq1500Card.id)">
+                开始前 1500 合练
+                <ArrowRight class="ml-1 size-3.5" />
+              </Button>
+            </CardContent>
+          </Card>
+        </section>
+
+        <!-- Section 2: Shortcut codes & painpoint drills -->
         <section class="flex flex-col gap-4">
           <h2 class="text-lg tracking-tight font-semibold">
-            乱序单字阶梯与专项突破
+            简码与实战痛点专项
           </h2>
+
+          <Card>
+            <CardContent class="flex flex-wrap gap-4 items-center justify-between">
+              <div class="flex flex-col gap-1">
+                <div class="text-sm font-semibold flex gap-2 items-center">
+                  <Sparkles class="text-primary size-4" />
+                  虎码 `;` 快符标点闪卡
+                </div>
+                <p class="text-xs text-muted-foreground">
+                  直接使用 Rime 配置里的 {{ data.index.tigerFastSymbols.length }} 个 `;` 引导常用中文标点进行速记。
+                </p>
+              </div>
+              <Button size="sm" @click="startTigerSymbolsFlashcard">
+                开始快符闪卡
+              </Button>
+            </CardContent>
+          </Card>
+
           <div class="gap-4 grid lg:grid-cols-3 md:grid-cols-2">
             <Card
-              v-for="card in drillCatalog"
+              v-for="card in coreSpecialDrills"
               :key="card.id"
               class="flex flex-col transition-colors justify-between hover:border-primary/40"
             >
@@ -230,12 +468,61 @@ onMounted(async () => {
                   {{ card.description }}
                 </CardDescription>
               </CardHeader>
-              <CardContent class="flex gap-2 items-center justify-between">
-                <span class="text-xs text-muted-foreground font-mono">
-                  词池 {{ card.poolSize.toLocaleString() }}
-                </span>
+              <CardContent class="flex flex-wrap gap-2 items-center justify-between">
+                <div class="text-xs text-muted-foreground font-mono flex flex-col gap-0.5">
+                  <span>词池 {{ card.poolSize.toLocaleString() }}</span>
+                  <span
+                    v-if="drillProgress.getRecord(card.id)"
+                    class="text-[11px] font-sans tabular-nums"
+                  >
+                    已练 {{ drillProgress.getRecord(card.id)!.runs }} 次 · 最高 {{ drillProgress.getRecord(card.id)!.bestCpm }} 字/分
+                  </span>
+                </div>
                 <Button size="sm" variant="outline" @click="startSpecialDrill(card.id)">
                   开始专项
+                  <ArrowRight class="ml-1 size-3.5" />
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </section>
+
+        <!-- Section 3: Advanced large pools -->
+        <section v-if="advancedPoolDrills.length > 0" class="flex flex-col gap-4">
+          <h2 class="text-lg tracking-tight font-semibold">
+            高阶大词池检验
+          </h2>
+          <div class="gap-4 grid md:grid-cols-2">
+            <Card
+              v-for="card in advancedPoolDrills"
+              :key="card.id"
+              class="flex flex-col transition-colors justify-between hover:border-primary/40"
+            >
+              <CardHeader>
+                <div class="flex gap-2 items-center justify-between">
+                  <CardTitle class="text-base">
+                    {{ card.title }}
+                  </CardTitle>
+                  <Badge variant="secondary" class="text-[11px] shrink-0">
+                    {{ card.badge }}
+                  </Badge>
+                </div>
+                <CardDescription class="text-xs leading-relaxed">
+                  {{ card.description }}
+                </CardDescription>
+              </CardHeader>
+              <CardContent class="flex flex-wrap gap-2 items-center justify-between">
+                <div class="text-xs text-muted-foreground font-mono flex flex-col gap-0.5">
+                  <span>词池 {{ card.poolSize.toLocaleString() }}</span>
+                  <span
+                    v-if="drillProgress.getRecord(card.id)"
+                    class="text-[11px] font-sans tabular-nums"
+                  >
+                    已练 {{ drillProgress.getRecord(card.id)!.runs }} 次 · 最高 {{ drillProgress.getRecord(card.id)!.bestCpm }} 字/分
+                  </span>
+                </div>
+                <Button size="sm" variant="outline" @click="startSpecialDrill(card.id)">
+                  开始检验
                   <ArrowRight class="ml-1 size-3.5" />
                 </Button>
               </CardContent>
