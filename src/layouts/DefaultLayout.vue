@@ -15,10 +15,6 @@ const links = [
     label: '文章跟打',
   },
   {
-    to: '/roadmap',
-    label: '词库与路线图',
-  },
-  {
     to: '/settings',
     label: '设置',
   },

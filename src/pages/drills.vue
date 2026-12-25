@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { LoadedCoreData } from '@/engine/dictionary'
-import type { FlashcardItem, FlashcardMode, KeyboardScope } from '@/engine/flashcard'
+import type { FlashcardItem, FlashcardMode } from '@/engine/flashcard'
 import type { SchemeId } from '@/engine/types'
 import { ArrowRight, Loader2, Sparkles } from '@lucide/vue'
 import { Badge } from '@/components/ui/badge'
@@ -8,12 +8,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { loadCoreDictionary } from '@/engine/dictionary'
 import {
-  buildTigerRootsDeck,
   buildTigerSymbolsDeck,
   buildZiranmaFinalsDeck,
 } from '@/engine/flashcard'
 import { getSpecialDrillCatalog, SCHEME_META } from '@/engine/scheme'
-import { TIGER_KEYMAP } from '@/engine/tiger'
 import { SCHEME_IDS } from '@/engine/types'
 import { ZIRANMA_KEYMAP } from '@/engine/ziranma'
 
@@ -22,9 +20,6 @@ const router = useRouter()
 
 const data = shallowRef<LoadedCoreData | null>(null)
 const loadError = ref<string | null>(null)
-
-const tigerScope = ref<KeyboardScope>('all')
-const selectedTigerKey = ref<string | null>('e')
 
 const activeFlashcard = shallowRef<{
   title: string
@@ -61,15 +56,6 @@ const ROWS = [
   ['z', 'x', 'c', 'v', 'b', 'n', 'm'],
 ] as const
 
-const SCOPE_OPTIONS: Array<{ id: KeyboardScope, label: string }> = [
-  { id: 'all', label: '全键盘' },
-  { id: 'left', label: '左手' },
-  { id: 'right', label: '右手' },
-  { id: 'top', label: '上排' },
-  { id: 'middle', label: '中排' },
-  { id: 'bottom', label: '下排' },
-]
-
 const ZERO_INITIAL_RULES = [
   { py: 'a', code: 'aa' },
   { py: 'e', code: 'ee' },
@@ -91,24 +77,7 @@ const QUANPIN_CONFUSABLES = [
   { title: '边鼻音', pairs: 'n / l', tip: '常见南方口音易混声母，强化首键直觉。' },
 ] as const
 
-const tigerMap = new Map(TIGER_KEYMAP.map(item => [item.key, item]))
 const ziranmaMap = new Map(ZIRANMA_KEYMAP.map(item => [item.key, item]))
-
-const selectedTigerInfo = computed(() => {
-  if (!selectedTigerKey.value)
-    return null
-  return tigerMap.get(selectedTigerKey.value) ?? null
-})
-
-const selectedTigerSamples = computed(() => {
-  if (!data.value || !selectedTigerKey.value)
-    return []
-  const key = selectedTigerKey.value
-  return data.value.index.tigerEntries
-    .filter(([, codes]) => codes[0]?.startsWith(key))
-    .slice(0, 8)
-    .map(([char, codes]) => ({ char, code: codes[0] ?? '' }))
-})
 
 const drillCatalog = computed(() => {
   if (!data.value)
@@ -119,17 +88,6 @@ const drillCatalog = computed(() => {
 function startSpecialDrill(presetId: string): void {
   settings.state.presetId = presetId
   router.push('/')
-}
-
-function startTigerRootsFlashcard(): void {
-  const scopeLabel = SCOPE_OPTIONS.find(s => s.id === tigerScope.value)?.label ?? '全键盘'
-  activeFlashcard.value = {
-    title: `虎码字根闪卡 · ${scopeLabel}`,
-    subtitle: '看字根直接敲击所属键位，支持卡顿提示与盲测。',
-    mode: 'tiger-roots',
-    items: buildTigerRootsDeck(tigerScope.value),
-    scheme: 'tiger',
-  }
 }
 
 function startTigerSymbolsFlashcard(): void {
@@ -200,10 +158,10 @@ onMounted(async () => {
       <div class="flex flex-wrap gap-4 items-end justify-between">
         <div class="flex flex-col gap-1.5">
           <h1 class="text-2xl tracking-tight font-semibold">
-            专项训练与速记图谱
+            专项训练
           </h1>
           <p class="text-sm text-muted-foreground">
-            先用图谱与闪卡把字根 / 双拼韵母刻进肌肉记忆，再刷阶梯关卡与重码专项。
+            选择目标方案与训练专项，点击「开始专项」即可直达练习台使用系统输入法跟打。
           </p>
         </div>
 
@@ -223,90 +181,22 @@ onMounted(async () => {
         </div>
       </div>
 
-      <!-- Tiger Reference & Flashcard -->
-      <section v-if="settings.state.scheme === 'tiger'" class="flex flex-col gap-4">
+      <!-- Tiger quick tool -->
+      <section v-if="settings.state.scheme === 'tiger'">
         <Card>
-          <CardHeader class="flex flex-row flex-wrap gap-3 items-center justify-between">
-            <div>
-              <CardTitle class="flex gap-2 items-center">
+          <CardContent class="flex flex-wrap gap-4 items-center justify-between">
+            <div class="flex flex-col gap-1">
+              <div class="text-sm font-semibold flex gap-2 items-center">
                 <Sparkles class="text-primary size-4" />
-                虎码 26 键字根图谱
-              </CardTitle>
-              <CardDescription>点击任意键位查看一简字、主字根及高频例字。</CardDescription>
-            </div>
-            <div class="flex flex-wrap gap-2 items-center">
-              <div class="p-0.5 border rounded-lg bg-muted/40 flex gap-0.5 items-center">
-                <button
-                  v-for="s in SCOPE_OPTIONS"
-                  :key="s.id"
-                  type="button"
-                  class="text-xs px-2 py-1 rounded-md transition-colors"
-                  :class="tigerScope === s.id
-                    ? 'bg-background text-foreground font-medium shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'"
-                  @click="tigerScope = s.id"
-                >
-                  {{ s.label }}
-                </button>
+                虎码 `;` 快符标点闪卡
               </div>
-              <Button size="sm" @click="startTigerRootsFlashcard">
-                开始字根闪卡
-              </Button>
-              <Button variant="outline" size="sm" @click="startTigerSymbolsFlashcard">
-                `;` 快符闪卡 ({{ data.index.tigerFastSymbols.length }})
-              </Button>
+              <p class="text-xs text-muted-foreground">
+                直接使用 Rime 配置里的 {{ data.index.tigerFastSymbols.length }} 个 `;` 引导常用中文标点进行速记。
+              </p>
             </div>
-          </CardHeader>
-          <CardContent class="flex flex-col gap-4">
-            <div class="pb-1 flex flex-col gap-1.5 overflow-x-auto">
-              <div v-for="(row, rowIdx) in ROWS" :key="rowIdx" class="flex gap-1.5 min-w-max justify-center">
-                <button
-                  v-for="key in row"
-                  :key="key"
-                  type="button"
-                  class="px-2 py-1.5 text-left border rounded-xl flex flex-col h-16 w-[4.8rem] transition-all justify-between"
-                  :class="selectedTigerKey === key
-                    ? 'border-primary bg-primary/10 ring-2 ring-primary/30'
-                    : 'bg-card hover:bg-accent/50'"
-                  @click="selectedTigerKey = key"
-                >
-                  <div class="leading-none flex items-center justify-between">
-                    <span class="text-sm font-mono font-semibold uppercase">{{ key }}</span>
-                    <span class="text-xs text-primary font-medium">{{ tigerMap.get(key)?.oneKeyChar }}</span>
-                  </div>
-                  <div class="text-xs text-muted-foreground truncate">
-                    {{ tigerMap.get(key)?.mainRoots.join(' ') }}
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            <div
-              v-if="selectedTigerInfo"
-              class="p-3 border rounded-xl bg-muted/30 flex flex-wrap gap-3 items-center justify-between"
-            >
-              <div class="flex flex-wrap gap-3 items-center">
-                <Badge class="text-sm font-mono uppercase">
-                  {{ selectedTigerInfo.key }}
-                </Badge>
-                <span class="text-sm">
-                  一简：<strong class="text-primary">{{ selectedTigerInfo.oneKeyChar }}</strong>
-                </span>
-                <span class="text-sm text-muted-foreground">
-                  主字根：{{ selectedTigerInfo.mainRoots.join(' · ') }}
-                </span>
-              </div>
-              <div class="flex flex-wrap gap-1.5 items-center">
-                <span
-                  v-for="sample in selectedTigerSamples"
-                  :key="sample.char"
-                  class="text-xs px-2 py-0.5 border rounded-md bg-background flex gap-1 items-baseline"
-                >
-                  <span class="font-medium">{{ sample.char }}</span>
-                  <span class="text-primary font-mono">{{ sample.code }}</span>
-                </span>
-              </div>
-            </div>
+            <Button size="sm" @click="startTigerSymbolsFlashcard">
+              开始快符闪卡
+            </Button>
           </CardContent>
         </Card>
       </section>

@@ -5,7 +5,6 @@ import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { buildDictionaryIndex } from '../dictionary'
 import {
-  buildTigerRootsDeck,
   buildTigerSymbolsDeck,
   buildZiranmaFinalsDeck,
   createFlashcardSession,
@@ -90,17 +89,6 @@ describe('special drills & catalogs', () => {
 })
 
 describe('flashcard decks & session', () => {
-  it('filters Tiger roots deck by keyboard scope', () => {
-    const all = buildTigerRootsDeck('all')
-    expect(new Set(all.map(c => c.expectedCode)).size).toBe(26)
-
-    const left = buildTigerRootsDeck('left')
-    const leftSet = new Set('qwertasdfgzxcvb'.split(''))
-    expect(left.length).toBeGreaterThan(0)
-    for (const card of left)
-      expect(leftSet.has(card.expectedCode)).toBe(true)
-  })
-
   it('builds Ziranma finals decks', () => {
     const all = buildZiranmaFinalsDeck('all')
     const hard = buildZiranmaFinalsDeck('hard')

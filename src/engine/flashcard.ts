@@ -1,9 +1,7 @@
 import type { TigerSymbolEntry } from './types.ts'
-import { TIGER_KEYMAP } from './tiger.ts'
 import { ZIRANMA_KEYMAP } from './ziranma.ts'
 
-export type FlashcardMode = 'tiger-roots' | 'ziranma-finals' | 'tiger-symbols'
-export type KeyboardScope = 'all' | 'top' | 'middle' | 'bottom' | 'left' | 'right'
+export type FlashcardMode = 'ziranma-finals' | 'tiger-symbols'
 export type ZiranmaDeckScope = 'all' | 'finals' | 'hard'
 
 export interface FlashcardItem {
@@ -43,15 +41,6 @@ export interface FlashcardSession {
   getSnapshot: () => FlashcardSnapshot
 }
 
-const SCOPE_KEYS: Record<KeyboardScope, Set<string> | null> = {
-  all: null,
-  top: new Set('qwertyuiop'.split('')),
-  middle: new Set('asdfghjkl'.split('')),
-  bottom: new Set('zxcvbnm'.split('')),
-  left: new Set('qwertasdfgzxcvb'.split('')),
-  right: new Set('yuiophjklnm'.split('')),
-}
-
 const HARD_ZIRANMA_KEYS = new Set([
   'q',
   'w',
@@ -77,25 +66,6 @@ function shuffle<T>(items: readonly T[]): T[] {
     arr[j] = tmp
   }
   return arr
-}
-
-export function buildTigerRootsDeck(scope: KeyboardScope = 'all'): FlashcardItem[] {
-  const allowed = SCOPE_KEYS[scope]
-  const deck: FlashcardItem[] = []
-  for (const entry of TIGER_KEYMAP) {
-    if (allowed && !allowed.has(entry.key))
-      continue
-    for (const root of entry.mainRoots) {
-      deck.push({
-        id: `tiger-root-${entry.key}-${root}`,
-        prompt: root,
-        subPrompt: `一简：${entry.oneKeyChar}`,
-        expectedCode: entry.key,
-        hint: `${entry.key.toUpperCase()} · ${entry.mainRoots.join(' ')}`,
-      })
-    }
-  }
-  return deck
 }
 
 export function buildZiranmaFinalsDeck(scope: ZiranmaDeckScope = 'all'): FlashcardItem[] {
