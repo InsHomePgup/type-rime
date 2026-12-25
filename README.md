@@ -59,13 +59,24 @@ RIME_DIR=/path/to/rime pnpm sync:rime
 
 ## Cloudflare Pages 免费部署
 
-仓库已内置 `public/_redirects`（SPA 路由回落）与 `public/_headers`（静态资源与 JSON 缓存策略）。
+仓库已内置 [wrangler.jsonc](wrangler.jsonc)、`public/_redirects`（SPA 路由回落）与 `public/_headers`（静态资源与 JSON 缓存策略）。
 
-在 Cloudflare Pages 中关联本仓库：
+### 方式一：Cloudflare Dashboard 关联 GitHub（推荐，免 Token）
+
+在 Cloudflare Pages 中关联 `InsHomePgup/type-rime`：
 
 - **Build command**：`pnpm build`
 - **Build output directory**：`dist`
-- **Environment variable**：`NODE_VERSION=24`（建议）
+- **Environment variable**：`NODE_VERSION=24`
+- **Custom domain**：在项目 `Custom domains` 中添加你的域名（如 `type.inshomepgup.com`），Cloudflare 会自动配置 CNAME 与 SSL。
+
+### 方式二：Wrangler CLI 手动部署
+
+```bash
+pnpx wrangler login
+pnpm build
+pnpx wrangler pages deploy dist --project-name=type-rime
+```
 
 后续在 `MyRimeConfig` 更新码表后，本地运行 `pnpm sync:rime` 并提交推送，即可自动触发重新部署。
 

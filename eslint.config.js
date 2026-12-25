@@ -6,6 +6,7 @@ export default antfu({
   unocss: true,
   formatters: true,
   ignores: [
+    'CHANGELOG.md',
     'public/data/**',
     'src/typed-router.d.ts',
     'src/auto-imports.d.ts',
