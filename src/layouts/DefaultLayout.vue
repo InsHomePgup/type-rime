@@ -7,6 +7,10 @@ const links = [
     label: '练习台',
   },
   {
+    to: '/roadmap',
+    label: '词库与路线图',
+  },
+  {
     to: '/settings',
     label: '设置',
   },
