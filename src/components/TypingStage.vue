@@ -190,8 +190,10 @@ function startSession(text: string, title: string, isArticle: boolean): void {
 
 function loadNewDrill(): void {
   const validPreset = presetOptions.value.some(opt => opt.id === settings.state.presetId)
-  if (!validPreset)
-    settings.state.presetId = 'freq-100'
+  if (!validPreset) {
+    const fallback = presetOptions.value[0]?.id ?? 'article:freq-01'
+    settings.state.presetId = fallback
+  }
   const drill = buildDrillText(
     settings.state.scheme,
     settings.state.presetId,
@@ -200,6 +202,22 @@ function loadNewDrill(): void {
     allArticles.value,
   )
   startSession(drill.text, drill.title, drill.isArticle)
+}
+
+function loadNextDrill(): void {
+  if (isArticleMode.value && allArticles.value.length > 1) {
+    const currentId = settings.state.presetId.startsWith('article:')
+      ? settings.state.presetId.slice('article:'.length)
+      : ''
+    const idx = allArticles.value.findIndex(item => item.id === currentId)
+    const nextArticle = allArticles.value[(idx + 1) % allArticles.value.length]!
+    const nextPresetId = `article:${nextArticle.id}`
+    if (settings.state.presetId !== nextPresetId) {
+      settings.state.presetId = nextPresetId
+      return
+    }
+  }
+  loadNewDrill()
 }
 
 function restartCurrent(): void {
@@ -229,12 +247,16 @@ function switchScheme(scheme: SchemeId): void {
   if (settings.state.scheme === scheme)
     return
   settings.state.scheme = scheme
-  if (scheme !== 'tiger' && settings.state.presetId.startsWith('tiger-'))
-    settings.state.presetId = 'freq-100'
-  if (scheme !== 'ziranma' && settings.state.presetId.startsWith('zrm-'))
-    settings.state.presetId = 'freq-100'
-  if (scheme !== 'quanpin' && settings.state.presetId.startsWith('qp-'))
-    settings.state.presetId = 'freq-100'
+  const nextOptions = getPresetOptions(scheme, allArticles.value)
+  const valid = nextOptions.some(opt => opt.id === settings.state.presetId)
+  if (!valid) {
+    const nextPreset = scheme === 'tiger'
+      ? 'freq-100'
+      : (nextOptions[0]?.id ?? 'article:freq-01')
+    settings.state.presetId = nextPreset
+    // presetId 变更会自动触发 watch 调用 loadNewDrill
+    return
+  }
   loadNewDrill()
 }
 
@@ -295,7 +317,7 @@ function onInputKeydown(e: KeyboardEvent): void {
   }
   if (e.key === 'F5') {
     e.preventDefault()
-    loadNewDrill()
+    loadNextDrill()
     return
   }
   if (!sessionRef.value)
@@ -339,12 +361,12 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   }
   if (e.key === 'F5') {
     e.preventDefault()
-    loadNewDrill()
+    loadNextDrill()
     return
   }
   if (snapshot.value?.isFinished && e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault()
-    loadNewDrill()
+    loadNextDrill()
   }
 }
 
@@ -486,8 +508,8 @@ onUnmounted(() => {
             variant="ghost"
             size="icon"
             class="size-8"
-            title="换一组新内容 (F5)"
-            @click="loadNewDrill"
+            :title="isArticleMode ? '下一篇文章 (F5)' : '换一组新内容 (F5)'"
+            @click="loadNextDrill"
           >
             <RefreshCw class="size-4" />
           </Button>
@@ -602,7 +624,7 @@ onUnmounted(() => {
             </span>
           </template>
           <span v-else-if="snapshot.isFinished" class="text-sm text-primary font-medium">
-            本组已完成！按 Enter 再来一组
+            {{ isArticleMode ? '本篇已完成！按 Enter 下一篇' : '本组已完成！按 Enter 再来一组' }}
           </span>
         </div>
 
@@ -737,18 +759,18 @@ onUnmounted(() => {
           </div>
 
           <div class="flex flex-wrap gap-3 items-center">
-            <Button @click="loadNewDrill">
-              再来一组 (Enter)
+            <Button @click="loadNextDrill">
+              {{ isArticleMode ? '下一篇文章 (Enter)' : '再来一组 (Enter)' }}
             </Button>
             <Button
-              v-if="snapshot.weakChars.length > 0"
+              v-if="settings.state.scheme === 'tiger' && snapshot.weakChars.length > 0"
               variant="secondary"
               @click="practiceWeakChars"
             >
               专练本轮错/慢字
             </Button>
             <Button variant="outline" @click="restartCurrent">
-              重打本组
+              {{ isArticleMode ? '重打本篇' : '重打本组' }}
             </Button>
           </div>
         </div>

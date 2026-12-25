@@ -9,7 +9,7 @@ import {
   buildZiranmaFinalsDeck,
   createFlashcardSession,
 } from '../flashcard'
-import { buildDrillText, getSpecialDrillCatalog } from '../scheme'
+import { buildDrillText, getPresetOptions, getSpecialDrillCatalog } from '../scheme'
 
 const dataDir = path.resolve(import.meta.dirname, '../../../public/data')
 
@@ -29,11 +29,21 @@ beforeAll(async () => {
   articles = JSON.parse(articlesRaw) as ArticleItem[]
 })
 
-describe('special drills & catalogs', () => {
-  it('builds valid catalogs for all 3 schemes', () => {
+describe('special drills & article-only policy', () => {
+  it('provides single-char drills only for Tiger and articles only for Quanpin/Ziranma', () => {
     expect(getSpecialDrillCatalog('tiger', index).length).toBeGreaterThanOrEqual(9)
-    expect(getSpecialDrillCatalog('ziranma', index).length).toBeGreaterThanOrEqual(6)
-    expect(getSpecialDrillCatalog('quanpin', index).length).toBeGreaterThanOrEqual(6)
+    expect(getSpecialDrillCatalog('ziranma', index)).toEqual([])
+    expect(getSpecialDrillCatalog('quanpin', index)).toEqual([])
+
+    const qpOptions = getPresetOptions('quanpin', articles)
+    const zrmOptions = getPresetOptions('ziranma', articles)
+    expect(qpOptions.length).toBe(articles.length)
+    expect(zrmOptions.length).toBe(articles.length)
+    expect(qpOptions.every(opt => opt.isArticle)).toBe(true)
+    expect(zrmOptions.every(opt => opt.isArticle)).toBe(true)
+
+    expect(buildDrillText('quanpin', 'freq-100', 30, index, articles).isArticle).toBe(true)
+    expect(buildDrillText('ziranma', 'freq-100', 30, index, articles).isArticle).toBe(true)
   })
 
   it('generates Tiger 1/2/3/4-code, collision, and multi-code drills', () => {
@@ -64,26 +74,6 @@ describe('special drills & catalogs', () => {
       const codes = index.tigerByChar.get(ch)?.codes ?? []
       const hasCollision = codes.some(c => (index.charsByTigerCode.get(c)?.length ?? 0) >= 2)
       expect(hasCollision).toBe(true)
-    }
-  })
-
-  it('generates Ziranma and Quanpin special drill pools accurately', () => {
-    const zero = buildDrillText('ziranma', 'zrm-zero-initial', 20, index, articles)
-    for (const ch of zero.text) {
-      const pys = index.pinyinByChar.get(ch)?.pinyins ?? []
-      expect(pys.some(p => /^[aoe]/.test(p))).toBe(true)
-    }
-
-    const shchzh = buildDrillText('ziranma', 'zrm-shchzh', 20, index, articles)
-    for (const ch of shchzh.text) {
-      const pys = index.pinyinByChar.get(ch)?.pinyins ?? []
-      expect(pys.some(p => /^(?:zh|ch|sh)/.test(p))).toBe(true)
-    }
-
-    const nasal = buildDrillText('quanpin', 'qp-nasal', 20, index, articles)
-    for (const ch of nasal.text) {
-      const pys = index.pinyinByChar.get(ch)?.pinyins ?? []
-      expect(pys.some(p => /(?:in|ing|en|eng)$/.test(p))).toBe(true)
     }
   })
 })

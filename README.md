@@ -1,12 +1,14 @@
 # TypeRime
 
-现代中文打字练字台 — 纯前端静态码表驱动，零后端、零延迟、免费部署于 Cloudflare Pages。
+现代中文打字练字台 — 纯前端静态码表驱动，零后端、零延迟，已部署于 Cloudflare Pages：
 
-同时支持三大输入方案（均同步自个人 Rime 配置）：
+- 🌐 **线上地址**：`https://type.inshomepgup.com`
 
-- **全拼（Quanpin）**：基于 `8105.dict.yaml` 规范汉字表与真实字频，支持多音字匹配。
-- **双拼 · 自然码（Ziranma）**：严格还原 `double_pinyin.schema.yaml` 的 `speller/algebra` 规则（含零声母派生与 `zh/ch/sh` 映射）。
-- **虎码单字（Tiger Code · 最简码）**：直接编译自 `tiger.dict.yaml` / `core2022.dict.yaml` / `opencc/hu_cf.txt` / `tiger.extended.dict.yaml`，坚持「出简不出全」最简码判定，并保留容错多码与 `;` 快符标点。
+同时支持三大输入方案（均同步自个人 Rime 配置，直接使用系统输入法跟打）：
+
+- **全拼（Quanpin）**：基于词组/整句上下文，提供文章连贯跟打与读音提示。
+- **双拼 · 自然码（Ziranma）**：基于词组/整句上下文，提供文章连贯跟打、双拼键位图、零声母规则与韵母闪卡。
+- **虎码单字（Tiger Code · 最简码）**：支持乱序单字阶梯/专项（一/二/三/四码、常用重码、容错多码、`;` 快符）与文章跟打。
 
 ## 技术栈
 
@@ -59,23 +61,16 @@ RIME_DIR=/path/to/rime pnpm sync:rime
 
 ## Cloudflare Pages 免费部署
 
-仓库已内置 [wrangler.jsonc](wrangler.jsonc)、`public/_redirects`（SPA 路由回落）与 `public/_headers`（静态资源与 JSON 缓存策略）。
+仓库已内置 `public/_redirects`（SPA 路由回落）、`public/_headers`（静态资源与 JSON 缓存策略）以及 GitHub Actions 自动部署 [.github/workflows/deploy-cf-pages.yml](.github/workflows/deploy-cf-pages.yml)。
 
-### 方式一：Cloudflare Dashboard 关联 GitHub（推荐，免 Token）
+- **线上域名**：`https://type.inshomepgup.com`（代理 CNAME 指向 `type-rime.pages.dev`）
+- 推送至 `main` 分支后自动构建并部署到 Cloudflare Pages。
 
-在 Cloudflare Pages 中关联 `InsHomePgup/type-rime`：
-
-- **Build command**：`pnpm build`
-- **Build output directory**：`dist`
-- **Environment variable**：`NODE_VERSION=24`
-- **Custom domain**：在项目 `Custom domains` 中添加你的域名（如 `type.inshomepgup.com`），Cloudflare 会自动配置 CNAME 与 SSL。
-
-### 方式二：Wrangler CLI 手动部署
+### 手动部署命令
 
 ```bash
-pnpx wrangler login
 pnpm build
-pnpx wrangler pages deploy dist --project-name=type-rime
+CI=true pnpx wrangler@latest pages deploy dist --project-name=type-rime --branch=main
 ```
 
 后续在 `MyRimeConfig` 更新码表后，本地运行 `pnpm sync:rime` 并提交推送，即可自动触发重新部署。
