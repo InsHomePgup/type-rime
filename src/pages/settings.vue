@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SchemeId } from '@/engine/types'
-import type { HintMode, InputMode } from '@/engine/typing-session'
+import type { FontSizeOption, HintMode } from '@/engine/typing-session'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
@@ -19,12 +19,17 @@ const HINT_MODES: Array<{ id: HintMode, label: string }> = [
   { id: 'blind', label: '纯盲打' },
 ]
 
-const INPUT_MODES: Array<{ id: InputMode, label: string }> = [
-  { id: 'simulator', label: '内置模拟引擎' },
-  { id: 'ime', label: '系统 Rime 真打' },
+const FONT_SIZES: Array<{ id: FontSizeOption, label: string, previewClass: string }> = [
+  { id: 'md', label: '标准 24px', previewClass: 'text-2xl' },
+  { id: 'lg', label: '偏大 28px', previewClass: 'text-[28px]' },
+  { id: 'xl', label: '超大 34px', previewClass: 'text-[34px]' },
 ]
 
 const HESITATE_OPTIONS = [600, 1200, 2000] as const
+
+const activePreviewClass = computed(() => {
+  return FONT_SIZES.find(item => item.id === settings.state.fontSize)?.previewClass ?? 'text-[28px]'
+})
 
 function setScheme(id: SchemeId): void {
   settings.state.scheme = id
@@ -42,28 +47,53 @@ function testSound(): void {
         偏好设置
       </h1>
       <p class="text-sm text-muted-foreground">
-        所有设置自动保存在本地浏览器（localStorage），即改即生效。
+        TypeRime 直接使用你的系统输入法进行跟打；所有偏好设置自动保存在本地浏览器。
       </p>
     </div>
 
     <Card>
       <CardHeader>
-        <CardTitle>外观主题</CardTitle>
-        <CardDescription>支持浅色、深色与跟随系统。</CardDescription>
+        <CardTitle>外观与排版（MiSans）</CardTitle>
+        <CardDescription>全局采用小米 MiSans 字体，支持浅色 / 深色 / 跟随系统。</CardDescription>
       </CardHeader>
-      <CardContent>
-        <ThemeToggle />
+      <CardContent class="flex flex-col gap-5">
+        <div class="flex flex-col gap-2">
+          <Label>主题</Label>
+          <ThemeToggle />
+        </div>
+
+        <Separator />
+
+        <div class="flex flex-col gap-2.5">
+          <Label>跟打字号</Label>
+          <div class="flex flex-wrap gap-2">
+            <Button
+              v-for="item in FONT_SIZES"
+              :key="item.id"
+              :variant="settings.state.fontSize === item.id ? 'default' : 'outline'"
+              size="sm"
+              @click="settings.state.fontSize = item.id"
+            >
+              {{ item.label }}
+            </Button>
+          </div>
+          <div class="px-4 py-3 border rounded-xl bg-muted/30">
+            <span class="tracking-[0.06em]" :class="activePreviewClass">
+              慢就是稳，稳就是快。
+            </span>
+          </div>
+        </div>
       </CardContent>
     </Card>
 
     <Card>
       <CardHeader>
-        <CardTitle>输入方案与引擎</CardTitle>
-        <CardDescription>默认练字方案与击键判定方式。</CardDescription>
+        <CardTitle>输入方案与跟打规则</CardTitle>
+        <CardDescription>选择方案用于驱动编码提示与专项字库，实际输入由你的系统输入法完成。</CardDescription>
       </CardHeader>
       <CardContent class="flex flex-col gap-5">
         <div class="flex flex-col gap-2">
-          <Label>默认方案</Label>
+          <Label>当前参考方案</Label>
           <div class="flex flex-wrap gap-2">
             <Button
               v-for="id in SCHEME_IDS"
@@ -77,38 +107,13 @@ function testSound(): void {
           </div>
         </div>
 
-        <div class="flex flex-col gap-2">
-          <Label>输入引擎</Label>
-          <div class="flex flex-wrap gap-2">
-            <Button
-              v-for="mode in INPUT_MODES"
-              :key="mode.id"
-              :variant="settings.state.inputMode === mode.id ? 'default' : 'outline'"
-              size="sm"
-              @click="settings.state.inputMode = mode.id"
-            >
-              {{ mode.label }}
-            </Button>
-          </div>
-        </div>
-
         <Separator />
 
         <div class="flex gap-4 items-center justify-between">
           <div class="flex flex-col gap-1">
-            <Label for="tiger-auto4">虎码四码自动上屏训练</Label>
+            <Label for="skip-punct">跟打忽略标点</Label>
             <p class="text-xs text-muted-foreground">
-              关闭时还原你 Rime 里的无顶屏手感（按空格上屏）；开启后打满 4 码自动提交首选。
-            </p>
-          </div>
-          <Switch id="tiger-auto4" v-model="settings.state.tigerAutoCommit4" />
-        </div>
-
-        <div class="flex gap-4 items-center justify-between">
-          <div class="flex flex-col gap-1">
-            <Label for="skip-punct">文章跟打跳过标点</Label>
-            <p class="text-xs text-muted-foreground">
-              开启后在文章跟打时自动跳过逗号、句号等标点，专注练习汉字编码。
+              开启后自动跳过文章中的中英文标点，且不小心多打了标点也不会错位。
             </p>
           </div>
           <Switch id="skip-punct" v-model="settings.state.skipPunctuation" />
@@ -119,7 +124,7 @@ function testSound(): void {
     <Card>
       <CardHeader>
         <CardTitle>提示与专注体验</CardTitle>
-        <CardDescription>控制拆解编码浮现时机与界面干扰度。</CardDescription>
+        <CardDescription>控制编码/拆解提示浮现时机与界面干扰度。</CardDescription>
       </CardHeader>
       <CardContent class="flex flex-col gap-5">
         <div class="flex flex-col gap-2">
@@ -156,16 +161,6 @@ function testSound(): void {
 
         <div class="flex gap-4 items-center justify-between">
           <div class="flex flex-col gap-1">
-            <Label for="show-kb">显示虚拟键盘</Label>
-            <p class="text-xs text-muted-foreground">
-              在模拟引擎模式下高亮下一键位，并显示自然码韵母或虎码字根。
-            </p>
-          </div>
-          <Switch id="show-kb" v-model="settings.state.showKeyboard" />
-        </div>
-
-        <div class="flex gap-4 items-center justify-between">
-          <div class="flex flex-col gap-1">
             <Label for="zen-mode">专注禅模式</Label>
             <p class="text-xs text-muted-foreground">
               开始打字后自动淡化顶部控制栏，减少视觉干扰。
@@ -178,7 +173,7 @@ function testSound(): void {
           <div class="flex flex-col gap-1">
             <Label for="key-sound">按键音效（Web Audio 合成）</Label>
             <p class="text-xs text-muted-foreground">
-              零外部音频资源，实时合成轻快机械敲击声。
+              零外部音频资源，实时合成轻快敲击与错字提示音。
             </p>
           </div>
           <div class="flex gap-2 items-center">

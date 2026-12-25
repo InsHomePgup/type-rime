@@ -26,14 +26,12 @@ type FlashHintMode = 'hesitate' | 'always' | 'blind'
 const hintMode = ref<FlashHintMode>('hesitate')
 const hintRevealed = ref(false)
 const feedbackState = ref<'idle' | 'correct' | 'wrong'>('idle')
-const pressedKey = ref<string | null>(null)
 
 const sessionRef = shallowRef<FlashcardSession | null>(null)
 const snapshot = ref<FlashcardSnapshot | null>(null)
 
 let hesitateTimer: ReturnType<typeof setTimeout> | null = null
 let flashTimer: ReturnType<typeof setTimeout> | null = null
-let pressedTimer: ReturnType<typeof setTimeout> | null = null
 
 function clearTimers(): void {
   if (hesitateTimer !== null) {
@@ -88,14 +86,6 @@ const showHint = computed(() => {
   return false
 })
 
-const highlightKey = computed(() => {
-  if (!showHint.value || !snapshot.value?.currentItem)
-    return null
-  const { expectedCode } = snapshot.value.currentItem
-  const idx = snapshot.value.buffer.length
-  return expectedCode[idx] ?? null
-})
-
 function onKeydown(e: KeyboardEvent): void {
   if (e.ctrlKey || e.metaKey || e.altKey)
     return
@@ -110,13 +100,6 @@ function onKeydown(e: KeyboardEvent): void {
 
   if (e.key === 'Tab')
     e.preventDefault()
-
-  pressedKey.value = e.key
-  if (pressedTimer !== null)
-    clearTimeout(pressedTimer)
-  pressedTimer = setTimeout(() => {
-    pressedKey.value = null
-  }, 110)
 
   const result = sessionRef.value.handleKey(e.key)
   snapshot.value = sessionRef.value.getSnapshot()
@@ -166,8 +149,6 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
   clearTimers()
-  if (pressedTimer !== null)
-    clearTimeout(pressedTimer)
 })
 </script>
 
@@ -337,12 +318,5 @@ onUnmounted(() => {
         </div>
       </CardContent>
     </Card>
-
-    <VirtualKeyboard
-      v-if="snapshot && !snapshot.isFinished"
-      :scheme="scheme"
-      :highlight-key="highlightKey"
-      :pressed-key="pressedKey"
-    />
   </div>
 </template>

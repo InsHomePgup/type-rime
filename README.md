@@ -13,7 +13,7 @@
 基于升级后的 [`InsHomePgup/vue3-shadcn-stater`](https://github.com/InsHomePgup/vue3-shadcn-stater)：
 
 - **框架与构建**：Vue 3.5 + Vite 8.4（Rolldown）+ TypeScript 6 + pnpm 12
-- **UI 与样式**：shadcn-vue（`reka-ui` + `@lucide/vue`）+ UnoCSS（`presetWind4`），极简浅/深色双主题（`#007AFF` 强调色）
+- **UI 与样式**：shadcn-vue（`reka-ui` + `@lucide/vue`）+ UnoCSS（`presetWind4`）+ **MiSans**（`misans` WOFF2 可变字体），极简浅/深色双主题（`#007AFF` 强调色）
 - **antfu 生态**：`@antfu/eslint-config` v10、`vue-router` v5 文件路由、`unplugin-auto-import`、`unplugin-vue-components`、`@vueuse/core` v15、Pinia v4、Vitest v5
 - **本地持久化**：IndexedDB（`dexie`），支持 JSON 导入/导出备份
 

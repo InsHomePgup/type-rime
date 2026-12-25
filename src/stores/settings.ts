@@ -1,14 +1,12 @@
 import type { SchemeId } from '@/engine/types'
-import type { HintMode, InputMode } from '@/engine/typing-session'
+import type { FontSizeOption, HintMode } from '@/engine/typing-session'
 
 export interface UserSettings {
   scheme: SchemeId
-  inputMode: InputMode
   hintMode: HintMode
   hesitateMs: number
-  tigerAutoCommit4: boolean
+  fontSize: FontSizeOption
   skipPunctuation: boolean
-  showKeyboard: boolean
   keySound: boolean
   zenMode: boolean
   charCount: number
@@ -17,12 +15,10 @@ export interface UserSettings {
 
 export const DEFAULT_SETTINGS: UserSettings = {
   scheme: 'tiger',
-  inputMode: 'simulator',
   hintMode: 'hesitate',
   hesitateMs: 1200,
-  tigerAutoCommit4: false,
+  fontSize: 'lg',
   skipPunctuation: true,
-  showKeyboard: true,
   keySound: false,
   zenMode: false,
   charCount: 30,
@@ -30,7 +26,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
 }
 
 export const useSettingsStore = defineStore('settings', () => {
-  const state = useStorage<UserSettings>('type-rime:settings:v1', { ...DEFAULT_SETTINGS }, localStorage, {
+  const state = useStorage<UserSettings>('type-rime:settings:v2', { ...DEFAULT_SETTINGS }, localStorage, {
     mergeDefaults: true,
   })
 

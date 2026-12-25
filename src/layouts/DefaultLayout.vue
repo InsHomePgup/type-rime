@@ -62,8 +62,8 @@ const links = [
 
     <footer class="border-t">
       <div class="text-xs text-muted-foreground mx-auto px-4 py-4 flex flex-wrap gap-2 max-w-6xl items-center justify-between">
-        <span>TypeRime · 纯前端静态码表 · 零延迟本地打字引擎</span>
-        <span>全拼 · 双拼自然码 · 虎码单字（最简码）</span>
+        <span>TypeRime · MiSans · 使用系统输入法直接跟打</span>
+        <span>全拼 · 双拼自然码 · 虎码单字（最简码）参考提示</span>
       </div>
     </footer>
   </div>

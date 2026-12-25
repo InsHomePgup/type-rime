@@ -4,7 +4,6 @@ import type { ArticleItem, SchemeId } from '@/engine/types'
 import type { HintMode, TypingSession, TypingSnapshot } from '@/engine/typing-session'
 import {
   Eye,
-  Keyboard,
   RefreshCw,
   RotateCcw,
   Volume2,
@@ -22,7 +21,6 @@ import {
 } from '@/components/ui/select'
 import {
   buildDrillText,
-  getCandidateSelectorLabel,
   getPresetOptions,
   SCHEME_META,
 } from '@/engine/scheme'
@@ -45,22 +43,23 @@ const HINT_OPTIONS: Array<{ id: HintMode, label: string }> = [
   { id: 'blind', label: '盲打' },
 ]
 
-const CHAR_COUNTS = [15, 30, 60] as const
+const CHAR_COUNTS = [15, 30, 60, 100] as const
 
 const sessionRef = shallowRef<TypingSession | null>(null)
 const snapshot = ref<TypingSnapshot | null>(null)
 const currentTitle = ref('')
 const currentText = ref('')
 const isArticleMode = ref(false)
-const pressedKey = ref<string | null>(null)
+const inputValue = ref('')
+const isComposing = ref(false)
+const compositionText = ref('')
+const isInputFocused = ref(false)
 const errorFlash = ref(false)
 const hintRevealedByHesitate = ref(false)
 const imeInputRef = useTemplateRef<HTMLInputElement>('imeInputRef')
-const imeDraft = ref('')
-const isComposingIme = ref(false)
+const activeCharRef = ref<HTMLElement | null>(null)
 
 let hesitateTimer: ReturnType<typeof setTimeout> | null = null
-let pressedTimer: ReturnType<typeof setTimeout> | null = null
 let tickTimer: ReturnType<typeof setInterval> | null = null
 
 const allArticles = computed(() => [
@@ -75,6 +74,73 @@ const isActivelyTyping = computed(() => {
 })
 
 const shouldDimChrome = computed(() => settings.state.zenMode && isActivelyTyping.value)
+
+const textSizeClass = computed(() => {
+  if (settings.state.fontSize === 'md')
+    return 'text-2xl leading-[2.15] tracking-[0.05em]'
+  if (settings.state.fontSize === 'xl')
+    return 'text-[34px] leading-[2.2] tracking-[0.06em]'
+  return 'text-[28px] leading-[2.15] tracking-[0.06em]'
+})
+
+const showHintBody = computed(() => {
+  const mode = settings.state.hintMode
+  if (mode === 'full' || mode === 'structure')
+    return true
+  if (mode === 'hesitate')
+    return hintRevealedByHesitate.value
+  return false
+})
+
+const showCodeText = computed(() => {
+  const mode = settings.state.hintMode
+  if (mode === 'full')
+    return true
+  if (mode === 'hesitate')
+    return hintRevealedByHesitate.value
+  return false
+})
+
+const progressPercent = computed(() => {
+  const snap = snapshot.value
+  if (!snap || snap.totalTypableCount === 0)
+    return 0
+  return Math.min(100, Math.round((snap.completedCount / snap.totalTypableCount) * 100))
+})
+
+const formatElapsed = computed(() => {
+  const ms = snapshot.value?.elapsedMs ?? 0
+  const totalSec = Math.floor(ms / 1000)
+  const min = Math.floor(totalSec / 60)
+  const sec = totalSec % 60
+  return min > 0
+    ? `${min}:${String(sec).padStart(2, '0')}`
+    : `${sec}s`
+})
+
+const isAtEndWithErrors = computed(() => {
+  const snap = snapshot.value
+  return Boolean(
+    snap
+    && !snap.isFinished
+    && snap.cursorTypableIndex >= snap.totalTypableCount
+    && snap.hasErrors,
+  )
+})
+
+function setActiveCharEl(el: unknown): void {
+  activeCharRef.value = el instanceof HTMLElement
+    ? el
+    : null
+}
+
+function focusInput(): void {
+  if (snapshot.value?.isFinished)
+    return
+  nextTick(() => {
+    imeInputRef.value?.focus({ preventScroll: true })
+  })
+}
 
 function clearHesitateTimer(): void {
   if (hesitateTimer !== null) {
@@ -100,25 +166,26 @@ function syncSnapshot(): void {
   if (!sessionRef.value)
     return
   snapshot.value = sessionRef.value.getSnapshot()
+  nextTick(() => {
+    activeCharRef.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  })
 }
 
 function startSession(text: string, title: string, isArticle: boolean): void {
   currentText.value = text
   currentTitle.value = title
   isArticleMode.value = isArticle
+  inputValue.value = ''
+  compositionText.value = ''
+  isComposing.value = false
+  errorFlash.value = false
   sessionRef.value = createTypingSession(text, props.index, {
     scheme: settings.state.scheme,
-    inputMode: settings.state.inputMode,
-    tigerAutoCommit4: settings.state.tigerAutoCommit4,
     skipPunctuation: settings.state.skipPunctuation,
   })
-  errorFlash.value = false
-  imeDraft.value = ''
   syncSnapshot()
   scheduleHesitateHint()
-  if (settings.state.inputMode === 'ime') {
-    nextTick(() => imeInputRef.value?.focus())
-  }
+  focusInput()
 }
 
 function loadNewDrill(): void {
@@ -162,183 +229,132 @@ function switchScheme(scheme: SchemeId): void {
   if (settings.state.scheme === scheme)
     return
   settings.state.scheme = scheme
-  if (scheme !== 'tiger' && settings.state.presetId === 'tiger-one') {
+  if (scheme !== 'tiger' && settings.state.presetId.startsWith('tiger-'))
     settings.state.presetId = 'freq-100'
-  }
+  if (scheme !== 'ziranma' && settings.state.presetId.startsWith('zrm-'))
+    settings.state.presetId = 'freq-100'
+  if (scheme !== 'quanpin' && settings.state.presetId.startsWith('qp-'))
+    settings.state.presetId = 'freq-100'
   loadNewDrill()
 }
 
-function triggerErrorFlash(): void {
+function forceFinishRun(): void {
+  if (!sessionRef.value)
+    return
+  sessionRef.value.forceFinish()
+  clearHesitateTimer()
+  syncSnapshot()
+}
+
+function triggerErrorFeedback(): void {
   errorFlash.value = true
   hintRevealedByHesitate.value = true
   sessionRef.value?.markHintRevealed()
+  if (settings.state.keySound)
+    playErrorSound()
   setTimeout(() => {
     errorFlash.value = false
   }, 240)
 }
 
-function handleFeedback(event: string): void {
-  if (!settings.state.keySound) {
-    if (event === 'commit-wrong')
-      triggerErrorFlash()
+function applyTypedText(rawText: string): void {
+  if (!sessionRef.value)
+    return
+  const prevCursor = snapshot.value?.cursorTypableIndex ?? 0
+  const result = sessionRef.value.updateTypedText(rawText)
+
+  if (inputValue.value !== result.normalizedText)
+    inputValue.value = result.normalizedText
+
+  syncSnapshot()
+
+  if (result.event === 'error') {
+    triggerErrorFeedback()
+  }
+  else if (result.event === 'progress') {
+    if (settings.state.keySound)
+      playCommitSound()
+  }
+  else if (result.event === 'finish') {
+    if (settings.state.keySound)
+      playCommitSound()
+    clearHesitateTimer()
     return
   }
-  if (event === 'compose' || event === 'backspace' || event === 'clear') {
-    playKeyClick()
-  }
-  else if (event === 'commit-correct' || event === 'finish') {
-    playCommitSound()
-  }
-  else if (event === 'commit-wrong') {
-    playErrorSound()
-    triggerErrorFlash()
-  }
+
+  const nextCursor = snapshot.value?.cursorTypableIndex ?? 0
+  if (nextCursor !== prevCursor)
+    scheduleHesitateHint()
 }
 
-function onGlobalKeydown(e: KeyboardEvent): void {
-  if (e.ctrlKey || e.metaKey || e.altKey)
+function onInputKeydown(e: KeyboardEvent): void {
+  if (e.key === 'F4') {
+    e.preventDefault()
+    restartCurrent()
     return
-
-  const target = e.target as HTMLElement | null
-  const isFormField = Boolean(
-    target && (
-      target.tagName === 'INPUT'
-      || target.tagName === 'TEXTAREA'
-      || target.tagName === 'SELECT'
-      || target.getAttribute('role') === 'combobox'
-    ),
-  )
-
-  if (snapshot.value?.isFinished && e.key === 'Enter' && !isFormField) {
+  }
+  if (e.key === 'F5') {
     e.preventDefault()
     loadNewDrill()
     return
   }
-
-  if (settings.state.inputMode === 'ime')
-    return
-
-  if (isFormField)
-    return
-
   if (!sessionRef.value)
     return
+  sessionRef.value.recordKeydown(e.key)
+  if (settings.state.keySound && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)
+    playKeyClick()
+  syncSnapshot()
+}
 
-  if (e.key === ' ' || e.key === 'Tab')
+function onCompositionStart(): void {
+  isComposing.value = true
+  compositionText.value = ''
+}
+
+function onCompositionUpdate(e: CompositionEvent): void {
+  compositionText.value = e.data ?? ''
+}
+
+function onCompositionEnd(e: CompositionEvent): void {
+  isComposing.value = false
+  compositionText.value = ''
+  const target = e.target as HTMLInputElement
+  nextTick(() => {
+    applyTypedText(target.value)
+  })
+}
+
+function onInput(e: Event): void {
+  if (isComposing.value)
+    return
+  const target = e.target as HTMLInputElement
+  applyTypedText(target.value)
+}
+
+function onGlobalKeydown(e: KeyboardEvent): void {
+  if (e.key === 'F4') {
     e.preventDefault()
-
-  pressedKey.value = e.key
-  if (pressedTimer !== null)
-    clearTimeout(pressedTimer)
-  pressedTimer = setTimeout(() => {
-    pressedKey.value = null
-  }, 110)
-
-  const beforeCursor = snapshot.value?.cursor ?? 0
-  const beforeWrong = snapshot.value
-    ? snapshot.value.totalKeystrokes
-    : 0
-  const result = sessionRef.value.handleKey(e.key)
-  syncSnapshot()
-
-  if (result.event === 'noop')
+    restartCurrent()
     return
-
-  handleFeedback(result.event)
-
-  // 如果敲错了字母但未触发 commit-wrong，则在卡顿浮现模式下立即浮现提示
-  const after = snapshot.value
-  if (
-    after
-    && result.event === 'compose'
-    && after.totalKeystrokes > beforeWrong
-    && after.nextExpectedKey === 'Backspace'
-  ) {
-    hintRevealedByHesitate.value = true
-    sessionRef.value.markHintRevealed()
-    if (settings.state.keySound)
-      playErrorSound()
   }
-
-  if (after && after.cursor !== beforeCursor) {
-    scheduleHesitateHint()
+  if (e.key === 'F5') {
+    e.preventDefault()
+    loadNewDrill()
+    return
   }
-  else if (after?.isFinished) {
-    clearHesitateTimer()
+  if (snapshot.value?.isFinished && e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault()
+    loadNewDrill()
   }
 }
-
-function onImeCompositionEnd(e: CompositionEvent): void {
-  isComposingIme.value = false
-  if (!sessionRef.value || !e.data)
-    return
-  const result = sessionRef.value.commitImeText(e.data)
-  imeDraft.value = ''
-  syncSnapshot()
-  handleFeedback(result.event)
-  scheduleHesitateHint()
-}
-
-function onImeInput(e: Event): void {
-  if (isComposingIme.value || !sessionRef.value)
-    return
-  const input = e.target as HTMLInputElement
-  const value = input.value
-  if (!value)
-    return
-  const result = sessionRef.value.commitImeText(value)
-  imeDraft.value = ''
-  input.value = ''
-  syncSnapshot()
-  handleFeedback(result.event)
-  scheduleHesitateHint()
-}
-
-function focusStage(): void {
-  if (settings.state.inputMode === 'ime') {
-    imeInputRef.value?.focus()
-  }
-}
-
-const showHintBody = computed(() => {
-  const mode = settings.state.hintMode
-  if (mode === 'full' || mode === 'structure')
-    return true
-  if (mode === 'hesitate')
-    return hintRevealedByHesitate.value
-  return false
-})
-
-const showCodeText = computed(() => {
-  const mode = settings.state.hintMode
-  if (mode === 'full')
-    return true
-  if (mode === 'hesitate')
-    return hintRevealedByHesitate.value
-  return false
-})
-
-const formatElapsed = computed(() => {
-  const ms = snapshot.value?.elapsedMs ?? 0
-  const totalSec = Math.floor(ms / 1000)
-  const min = Math.floor(totalSec / 60)
-  const sec = totalSec % 60
-  return min > 0
-    ? `${min}:${String(sec).padStart(2, '0')}`
-    : `${sec}s`
-})
 
 watch(() => settings.state.presetId, () => loadNewDrill())
 watch(() => settings.state.charCount, () => {
   if (!isArticleMode.value)
     loadNewDrill()
 })
-watch(() => [settings.state.inputMode, settings.state.tigerAutoCommit4, settings.state.skipPunctuation], () => {
-  restartCurrent()
-})
-watch(() => settings.state.hintMode, () => {
-  scheduleHesitateHint()
-})
+watch(() => settings.state.skipPunctuation, () => restartCurrent())
+watch(() => settings.state.hintMode, () => scheduleHesitateHint())
 
 onMounted(() => {
   loadNewDrill()
@@ -352,8 +368,6 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
   clearHesitateTimer()
-  if (pressedTimer !== null)
-    clearTimeout(pressedTimer)
   if (tickTimer !== null)
     clearInterval(tickTimer)
 })
@@ -366,7 +380,7 @@ onUnmounted(() => {
       class="flex flex-wrap gap-3 transition-opacity duration-200 items-center justify-between"
       :class="shouldDimChrome ? 'opacity-30 hover:opacity-100' : 'opacity-100'"
     >
-      <!-- Scheme switcher -->
+      <!-- Scheme switcher (for hints & drill pools) -->
       <div class="p-1 border rounded-xl bg-muted/50 flex gap-1 items-center">
         <button
           v-for="id in SCHEME_IDS"
@@ -385,7 +399,7 @@ onUnmounted(() => {
       <!-- Preset & count -->
       <div class="flex flex-wrap gap-2 items-center">
         <Select v-model="settings.state.presetId">
-          <SelectTrigger class="text-xs h-9 w-48 sm:text-sm">
+          <SelectTrigger class="text-xs h-9 w-52 sm:text-sm">
             <SelectValue placeholder="选择练习内容" />
           </SelectTrigger>
           <SelectContent>
@@ -411,7 +425,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Hint & Engine Controls -->
+      <!-- Hint & quick toggles -->
       <div class="flex flex-wrap gap-2 items-center">
         <div class="p-0.5 border rounded-lg bg-muted/40 flex gap-0.5 items-center">
           <button
@@ -429,25 +443,15 @@ onUnmounted(() => {
         </div>
 
         <Button
-          variant="outline"
+          :variant="settings.state.skipPunctuation ? 'secondary' : 'outline'"
           size="sm"
           class="text-xs h-8"
-          @click="settings.state.inputMode = settings.state.inputMode === 'simulator' ? 'ime' : 'simulator'"
+          @click="settings.state.skipPunctuation = !settings.state.skipPunctuation"
         >
-          {{ settings.state.inputMode === 'simulator' ? '模拟引擎' : '系统真打' }}
+          {{ settings.state.skipPunctuation ? '忽略标点' : '包含标点' }}
         </Button>
 
         <div class="flex gap-0.5 items-center">
-          <Button
-            variant="ghost"
-            size="icon"
-            class="size-8"
-            :class="settings.state.showKeyboard ? 'text-primary' : 'text-muted-foreground'"
-            title="显示/隐藏虚拟键盘"
-            @click="settings.state.showKeyboard = !settings.state.showKeyboard"
-          >
-            <Keyboard class="size-4" />
-          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -473,7 +477,7 @@ onUnmounted(() => {
             variant="ghost"
             size="icon"
             class="size-8"
-            title="重打本组"
+            title="重打本组 (F4)"
             @click="restartCurrent"
           >
             <RotateCcw class="size-4" />
@@ -482,7 +486,7 @@ onUnmounted(() => {
             variant="ghost"
             size="icon"
             class="size-8"
-            title="换一组新内容"
+            title="换一组新内容 (F5)"
             @click="loadNewDrill"
           >
             <RefreshCw class="size-4" />
@@ -503,18 +507,20 @@ onUnmounted(() => {
           <span class="text-xs text-muted-foreground">击键/秒</span>
         </div>
         <div class="flex gap-1.5 items-baseline">
+          <span class="text-xl font-medium tabular-nums">{{ snapshot.avgCodeLength }}</span>
+          <span class="text-xs text-muted-foreground">码长</span>
+        </div>
+        <div class="flex gap-1.5 items-baseline">
           <span class="text-xl font-medium tabular-nums">{{ snapshot.accuracy }}%</span>
           <span class="text-xs text-muted-foreground">准确率</span>
         </div>
         <div class="flex gap-1.5 items-baseline">
-          <span class="text-xl font-medium tabular-nums">{{ snapshot.avgCodeLength }}</span>
-          <span class="text-xs text-muted-foreground">均码</span>
+          <span class="text-xl font-medium tabular-nums">{{ snapshot.backspaceCount }}</span>
+          <span class="text-xs text-muted-foreground">回改</span>
         </div>
-        <div class="flex gap-1.5 items-baseline">
-          <span class="text-sm text-muted-foreground tabular-nums">
-            {{ snapshot.completedCount }} / {{ snapshot.totalTypableCount }} · {{ formatElapsed }}
-          </span>
-        </div>
+        <span class="text-sm text-muted-foreground tabular-nums">
+          {{ snapshot.completedCount }} / {{ snapshot.totalTypableCount }} · {{ formatElapsed }}
+        </span>
       </div>
 
       <Badge variant="secondary" class="text-xs">
@@ -522,16 +528,23 @@ onUnmounted(() => {
       </Badge>
     </div>
 
-    <!-- Main Stage Card -->
+    <!-- Thin progress line -->
+    <div v-if="snapshot && !snapshot.isFinished" class="rounded-full bg-muted h-1 overflow-hidden">
+      <div
+        class="bg-primary h-full transition-all duration-150"
+        :style="{ width: `${progressPercent}%` }"
+      />
+    </div>
+
+    <!-- Main Follow-Typing Card -->
     <Card
       v-if="snapshot"
       class="border shadow-sm transition-colors overflow-hidden"
       :class="errorFlash ? 'border-destructive/70 bg-destructive/5' : ''"
-      @click="focusStage"
+      @click="focusInput"
     >
-      <!-- Fixed-height Hint & Candidate Bar -->
+      <!-- Fixed-height Reference Hint Header -->
       <div class="px-5 py-2.5 border-b bg-muted/25 flex flex-wrap gap-3 min-h-14 items-center justify-between">
-        <!-- Progressive Hint -->
         <div class="flex flex-wrap gap-2.5 min-h-8 items-center">
           <template v-if="snapshot.targetHint && !snapshot.isFinished">
             <span class="text-lg leading-none font-semibold px-2 py-1 border rounded-md bg-background">
@@ -539,7 +552,6 @@ onUnmounted(() => {
             </span>
 
             <template v-if="showHintBody">
-              <!-- Tiger hint -->
               <template v-if="settings.state.scheme === 'tiger'">
                 <span v-if="snapshot.targetHint.tigerRoots" class="text-sm text-foreground/90 tracking-wide">
                   {{ snapshot.targetHint.tigerRoots }}
@@ -560,7 +572,6 @@ onUnmounted(() => {
                 </span>
               </template>
 
-              <!-- Ziranma hint -->
               <template v-else-if="settings.state.scheme === 'ziranma'">
                 <span v-if="showCodeText" class="text-sm text-primary font-mono font-semibold">
                   {{ snapshot.targetHint.primaryCode }}
@@ -576,7 +587,6 @@ onUnmounted(() => {
                 </span>
               </template>
 
-              <!-- Quanpin hint -->
               <template v-else>
                 <span v-if="showCodeText" class="text-sm text-primary font-mono font-semibold">
                   {{ snapshot.targetHint.pinyinDisplay }}
@@ -584,17 +594,11 @@ onUnmounted(() => {
                 <span v-else class="text-xs text-muted-foreground font-mono">
                   首字母 {{ snapshot.targetHint.primaryCode[0]?.toUpperCase() }}
                 </span>
-                <span
-                  v-if="showCodeText && snapshot.targetHint.selectorHint"
-                  class="text-xs text-amber-600 px-1.5 py-0.5 rounded bg-amber-500/10 dark:text-amber-400"
-                >
-                  {{ snapshot.targetHint.selectorHint }} 选
-                </span>
               </template>
             </template>
 
             <span v-else class="text-xs text-muted-foreground">
-              {{ settings.state.hintMode === 'blind' ? '盲打中' : '卡顿或打错自动浮现提示' }}
+              {{ settings.state.hintMode === 'blind' ? '盲打模式' : '卡顿或打错自动浮现编码提示' }}
             </span>
           </template>
           <span v-else-if="snapshot.isFinished" class="text-sm text-primary font-medium">
@@ -602,88 +606,69 @@ onUnmounted(() => {
           </span>
         </div>
 
-        <!-- Simulator Candidate Bar -->
-        <div
-          v-if="settings.state.inputMode === 'simulator'"
-          class="flex flex-wrap gap-2 min-h-8 items-center"
-        >
+        <!-- Live IME Status Badge -->
+        <div class="flex gap-2 items-center">
           <span
-            v-if="snapshot.buffer"
-            class="text-sm font-mono px-2 py-0.5 border rounded"
-            :class="snapshot.candidates.length === 0
-              ? 'border-destructive text-destructive bg-destructive/10'
-              : 'border-primary/40 text-primary bg-primary/10'"
+            v-if="isAtEndWithErrors"
+            class="text-xs text-destructive font-medium"
           >
-            {{ snapshot.buffer }}
+            还有 {{ snapshot.errorCount }} 处错字，退格修正即可结算
           </span>
-          <span
-            v-else
-            class="text-xs text-muted-foreground"
+          <Button
+            v-if="isAtEndWithErrors"
+            size="sm"
+            variant="outline"
+            class="text-xs h-7"
+            @click.stop="forceFinishRun"
           >
-            直接敲击键盘开始输入…
+            直接结算
+          </Button>
+          <Badge v-else-if="isComposing && compositionText" variant="secondary" class="text-xs font-mono">
+            拼写：{{ compositionText }}
+          </Badge>
+          <span v-else-if="!isInputFocused && !snapshot.isFinished" class="text-xs text-amber-600 dark:text-amber-400">
+            点击下方区域继续输入
           </span>
-
-          <div v-if="snapshot.buffer && snapshot.candidates.length > 0" class="flex flex-wrap gap-1.5 items-center">
-            <span
-              v-for="(cand, idx) in snapshot.candidates.slice(0, 6)"
-              :key="`${cand}-${idx}`"
-              class="text-sm px-1.5 py-0.5 rounded flex gap-1 items-baseline"
-              :class="cand === snapshot.targetChar
-                ? 'bg-primary/15 text-primary font-semibold'
-                : 'text-foreground/80'"
-            >
-              <span class="text-[10px] text-muted-foreground font-mono">
-                {{ getCandidateSelectorLabel(settings.state.scheme, idx) }}
-              </span>
-              <span>{{ cand }}</span>
-            </span>
-          </div>
-          <span
-            v-else-if="snapshot.buffer && snapshot.candidates.length === 0"
-            class="text-xs text-destructive"
-          >
-            空码（按空格或 Tab 清屏）
+          <span v-else-if="!snapshot.isFinished" class="text-xs text-muted-foreground">
+            使用系统输入法跟打 · F4 重打 · F5 换组
           </span>
-        </div>
-
-        <!-- System IME Mode Input -->
-        <div v-else class="flex gap-2 items-center">
-          <input
-            ref="imeInputRef"
-            v-model="imeDraft"
-            type="text"
-            placeholder="切到系统输入法直接输入…"
-            class="text-sm px-3 py-1 outline-none border rounded-lg bg-background w-56 focus:border-primary"
-            @compositionstart="isComposingIme = true"
-            @compositionend="onImeCompositionEnd"
-            @input="onImeInput"
-          >
         </div>
       </div>
 
-      <!-- Text Stream -->
+      <!-- Follow-Typing Display Stream -->
       <CardContent class="px-6 py-8 sm:px-8 sm:py-10">
         <div
           v-if="!snapshot.isFinished"
-          class="text-2xl leading-[2.2] tracking-[0.08em] font-normal select-none sm:text-3xl"
+          class="font-sans pr-1 max-h-[22rem] cursor-text select-none overflow-y-auto"
+          :class="textSizeClass"
         >
           <span
-            v-for="(ch, i) in snapshot.chars"
-            :key="`${i}-${ch}`"
-            class="px-0.5 rounded-md transition-colors duration-75"
+            v-for="cell in snapshot.cells"
+            :key="cell.index"
+            :ref="cell.status === 'active' ? setActiveCharEl : undefined"
+            class="px-0.5 rounded-md inline-flex flex-col transition-colors duration-75 items-center relative"
             :class="{
-              'bg-primary text-primary-foreground shadow-sm': snapshot.statuses[i] === 'active',
-              'text-emerald-600 dark:text-emerald-400': snapshot.statuses[i] === 'correct',
-              'text-amber-600 dark:text-amber-400 underline decoration-amber-500/60 underline-offset-4': snapshot.statuses[i] === 'error',
-              'text-muted-foreground/45': snapshot.statuses[i] === 'skipped',
-              'text-foreground/75': snapshot.statuses[i] === 'pending',
+              'bg-primary/14 text-foreground border-b-2 border-primary': cell.status === 'active',
+              'text-emerald-600 dark:text-emerald-400': cell.status === 'correct',
+              'bg-destructive/15 text-destructive': cell.status === 'error',
+              'text-muted-foreground/35': cell.status === 'skipped',
+              'text-foreground/75': cell.status === 'pending',
             }"
-          >{{ ch }}</span>
+            :title="cell.status === 'error' ? `应输入「${cell.char}」，实际输入「${cell.typedChar}」` : undefined"
+          >
+            <span>{{ cell.char }}</span>
+            <span
+              v-if="cell.status === 'error' && cell.typedChar"
+              class="text-[11px] text-destructive leading-none font-normal pb-0.5 -mt-1"
+            >
+              {{ cell.typedChar }}
+            </span>
+          </span>
         </div>
 
         <!-- Finished Summary -->
         <div v-else class="py-4 flex flex-col gap-6">
-          <div class="gap-4 grid md:grid-cols-4 sm:grid-cols-2">
+          <div class="gap-4 grid lg:grid-cols-5 sm:grid-cols-2">
             <div class="p-4 border rounded-xl bg-muted/30">
               <div class="text-xs text-muted-foreground">
                 平均速度
@@ -704,6 +689,14 @@ onUnmounted(() => {
             </div>
             <div class="p-4 border rounded-xl bg-muted/30">
               <div class="text-xs text-muted-foreground">
+                平均码长
+              </div>
+              <div class="text-3xl font-bold mt-1 tabular-nums">
+                {{ snapshot.avgCodeLength }}
+              </div>
+            </div>
+            <div class="p-4 border rounded-xl bg-muted/30">
+              <div class="text-xs text-muted-foreground">
                 准确率
               </div>
               <div class="text-3xl font-bold mt-1 tabular-nums">
@@ -712,10 +705,10 @@ onUnmounted(() => {
             </div>
             <div class="p-4 border rounded-xl bg-muted/30">
               <div class="text-xs text-muted-foreground">
-                平均码长 / 用时
+                回改 / 用时
               </div>
               <div class="text-3xl font-bold mt-1 tabular-nums">
-                {{ snapshot.avgCodeLength }}
+                {{ snapshot.backspaceCount }}
                 <span class="text-xs text-muted-foreground font-normal">/ {{ formatElapsed }}</span>
               </div>
             </div>
@@ -723,7 +716,7 @@ onUnmounted(() => {
 
           <div v-if="snapshot.weakChars.length > 0" class="flex flex-col gap-2.5">
             <div class="text-sm font-medium">
-              本轮错字 / 慢字（思考 &gt; 1.5s 或按错）
+              本轮错字 / 慢字（曾出错或思考 &gt; 1.5s）
             </div>
             <div class="flex flex-wrap gap-2">
               <div
@@ -735,8 +728,8 @@ onUnmounted(() => {
                 <span class="text-xs text-primary font-mono">{{ item.expectedCode }}</span>
                 <span class="text-[11px] text-muted-foreground font-mono">
                   {{ (item.totalMs / 1000).toFixed(1) }}s
-                  <template v-if="item.wrongAttempts > 0">
-                    · 错{{ item.wrongAttempts }}
+                  <template v-if="item.hadError">
+                    · 曾错
                   </template>
                 </span>
               </div>
@@ -760,14 +753,40 @@ onUnmounted(() => {
           </div>
         </div>
       </CardContent>
-    </Card>
 
-    <!-- Collapsible Virtual Keyboard -->
-    <VirtualKeyboard
-      v-if="settings.state.showKeyboard && settings.state.inputMode === 'simulator'"
-      :scheme="settings.state.scheme"
-      :highlight-key="snapshot?.nextExpectedKey ?? null"
-      :pressed-key="pressedKey"
-    />
+      <!-- Docked Native-IME Follow-Typing Input Bar -->
+      <div
+        v-if="!snapshot.isFinished"
+        class="px-5 py-3.5 border-t bg-muted/20 flex gap-3 items-center"
+      >
+        <input
+          ref="imeInputRef"
+          v-model="inputValue"
+          type="text"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="在此直接使用你的系统输入法（Rime 虎码 / 双拼 / 全拼）开始跟打…"
+          class="text-lg font-sans px-4 py-2.5 outline-none border rounded-xl bg-background flex-1 transition-colors placeholder:text-sm placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/20"
+          @focus="isInputFocused = true"
+          @blur="isInputFocused = false"
+          @keydown="onInputKeydown"
+          @compositionstart="onCompositionStart"
+          @compositionupdate="onCompositionUpdate"
+          @compositionend="onCompositionEnd"
+          @input="onInput"
+          @paste.prevent
+        >
+        <Button
+          v-if="inputValue.length > 0"
+          variant="ghost"
+          size="sm"
+          class="text-xs text-muted-foreground shrink-0"
+          @click.stop="restartCurrent"
+        >
+          清空重打
+        </Button>
+      </div>
+    </Card>
   </div>
 </template>
