@@ -59,21 +59,19 @@ RIME_DIR=/path/to/rime pnpm sync:rime
 | `pnpm lint`          | 运行 ESLint（antfu 规则）                 |
 | `pnpm build`         | 类型检查并构建生产包到 `dist/`            |
 
-## Cloudflare Pages 免费部署
+## Cloudflare Pages 手动部署
 
-仓库已内置 `public/_redirects`（SPA 路由回落）、`public/_headers`（静态资源与 JSON 缓存策略）以及 GitHub Actions 自动部署 [.github/workflows/deploy-cf-pages.yml](.github/workflows/deploy-cf-pages.yml)。
+仓库已内置 `public/_redirects`（SPA 路由回落）与 `public/_headers`（静态资源与 JSON 缓存策略）。
 
 - **线上域名**：`https://type.inshomepgup.com`（代理 CNAME 指向 `type-rime.pages.dev`）
-- 推送至 `main` 分支后自动构建并部署到 Cloudflare Pages。
 
-### 手动部署命令
+确保环境变量已加载（`CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`），直接执行：
 
 ```bash
-pnpm build
-CI=true pnpx wrangler@latest pages deploy dist --project-name=type-rime --branch=main
+pnpm deploy:cf
 ```
 
-后续在 `MyRimeConfig` 更新码表后，本地运行 `pnpm sync:rime` 并提交推送，即可自动触发重新部署。
+后续在 `MyRimeConfig` 更新码表后，本地运行 `pnpm sync:rime` 即可重新编译词库并手动部署。
 
 ## 分阶段路线图
 

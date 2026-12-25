@@ -16,6 +16,7 @@
     "lint:fix": "eslint . --fix",
     "test": "vitest",
     "sync:rime": "node scripts/sync-rime.ts",
+    "deploy:cf": "pnpm build && CI=true npx --yes wrangler@latest pages deploy dist --project-name=type-rime --branch=main",
     "release": "release-it",
     "prepare": "simple-git-hooks"
   },
