@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0](https://github.com/InsHomePgup/type-rime/compare/v0.2.0...v0.3.0) (2026-12-25)
+
+### Features
+
+* restrict Quanpin & Ziranma to articles, add Cloudflare Pages auto-deploy ([81ec2ff](https://github.com/InsHomePgup/type-rime/commit/81ec2ff8e2b2712b763f197408f04b1f277a7dca))
+
 ## 0.2.0 (2026-12-25)
 
 ### Features
