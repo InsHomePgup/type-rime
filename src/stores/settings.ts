@@ -14,6 +14,11 @@ export interface UserSettings {
   skipMasteredChars: boolean
   tigerStreakToMaster: 1 | 2 | 3
   tigerFastThresholdMs: number
+  skipMasteredSyllables: boolean
+  ziranmaStreakToMaster: 1 | 2 | 3
+  ziranmaFastThresholdMs: number
+  ziranmaShowPinyinInDrill: boolean
+  articleSegmentMode: 'segment' | 'full'
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -29,6 +34,11 @@ export const DEFAULT_SETTINGS: UserSettings = {
   skipMasteredChars: true,
   tigerStreakToMaster: 2,
   tigerFastThresholdMs: 1500,
+  skipMasteredSyllables: true,
+  ziranmaStreakToMaster: 2,
+  ziranmaFastThresholdMs: 1000,
+  ziranmaShowPinyinInDrill: true,
+  articleSegmentMode: 'segment',
 }
 
 export const useSettingsStore = defineStore('settings', () => {

@@ -3,11 +3,19 @@ import type { LoadedCoreData } from '@/engine/dictionary'
 import type { FlashcardItem, FlashcardMode } from '@/engine/flashcard'
 import type { TigerPoolMasteryStats } from '@/engine/tiger-mastery'
 import type { SchemeId } from '@/engine/types'
+import type {
+  ZiranmaArticleScore,
+  ZiranmaKeyMasteryStats,
+  ZiranmaPoolStats,
+  ZiranmaSyllableInfo,
+} from '@/engine/ziranma-mastery'
 import { ArrowRight, BookOpen, CheckCircle2, ListChecks, Loader2, RotateCcw, Sparkles } from '@lucide/vue'
 import TigerPoolMasteryDialog from '@/components/TigerPoolMasteryDialog.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import ZiranmaSyllableDrill from '@/components/ZiranmaSyllableDrill.vue'
+import ZiranmaSyllableMasteryDialog from '@/components/ZiranmaSyllableMasteryDialog.vue'
 import { loadCoreDictionary } from '@/engine/dictionary'
 import {
   buildTigerSymbolsDeck,
@@ -22,13 +30,21 @@ import {
 } from '@/engine/scheme'
 import { SCHEME_IDS } from '@/engine/types'
 import { ZIRANMA_KEYMAP } from '@/engine/ziranma'
+import {
+  buildZiranmaSyllableCatalog,
+  computeZiranmaKeyMastery,
+  getZiranmaPresetSyllables,
+  scoreArticleForZiranma,
+} from '@/engine/ziranma-mastery'
 import { useDrillProgressStore } from '@/stores/drill-progress'
 import { useTigerMasteryStore } from '@/stores/tiger-mastery'
+import { useZiranmaMasteryStore } from '@/stores/ziranma-mastery'
 
 const settings = useSettingsStore()
 const articlesStore = useArticlesStore()
 const drillProgress = useDrillProgressStore()
 const tigerMastery = useTigerMasteryStore()
+const ziranmaMastery = useZiranmaMasteryStore()
 const router = useRouter()
 
 const data = shallowRef<LoadedCoreData | null>(null)
@@ -41,6 +57,22 @@ const activeFlashcard = shallowRef<{
   items: FlashcardItem[]
   scheme: SchemeId
 } | null>(null)
+
+const activeZiranmaDrill = shallowRef<{
+  title: string
+  subtitle: string
+  pool: ZiranmaSyllableInfo[]
+} | null>(null)
+
+const ziranmaDialogState = ref<{
+  open: boolean
+  title: string
+  items: ZiranmaSyllableInfo[]
+}>({
+  open: false,
+  title: '',
+  items: [],
+})
 
 const CHAR_COUNTS = [15, 30, 50, 100] as const
 
@@ -88,10 +120,139 @@ const ZERO_INITIAL_RULES = [
 
 const ziranmaMap = new Map(ZIRANMA_KEYMAP.map(item => [item.key, item]))
 
+const ziranmaCatalog = computed<ZiranmaSyllableInfo[]>(() => {
+  if (!data.value)
+    return []
+  return buildZiranmaSyllableCatalog(data.value.index)
+})
+
+const ziranmaKeyMasteryMap = computed<Map<string, ZiranmaKeyMasteryStats>>(() => {
+  const list = computeZiranmaKeyMastery(ziranmaCatalog.value, ziranmaMastery.records, ziranmaMastery.rules)
+  return new Map(list.map(item => [item.key, item]))
+})
+
+const ziranmaWeakItems = computed<ZiranmaSyllableInfo[]>(() => {
+  return getZiranmaPresetSyllables('zrm-weak', ziranmaCatalog.value, ziranmaMastery.records, ziranmaMastery.rules)?.items ?? []
+})
+
+const ziranmaTotalStats = computed<ZiranmaPoolStats>(() => {
+  return ziranmaMastery.getPoolStats(ziranmaCatalog.value.map(item => item.syllable))
+})
+
+const ZIRANMA_POOL_CARDS = [
+  {
+    id: 'zrm-transformed-top150',
+    title: '高频变换音节（前 150）',
+    badge: '最先攻克',
+    description: '剔除与全拼一致的音节，按字频优先过筛最常用的 150 个双拼变换音节。',
+  },
+  {
+    id: 'zrm-transformed-all',
+    title: '全部双拼变换音节',
+    badge: '核心全集',
+    description: '覆盖所有键位与全拼不同的双拼变换音节，练透后日常打字无死角。',
+  },
+  {
+    id: 'zrm-zero-initial',
+    title: '零声母 12 音节',
+    badge: '易错规则',
+    description: '集中攻克 a/e/o/ang/eng/er 及双字母零声母（含 Rime 派生码）。',
+  },
+  {
+    id: 'zrm-all',
+    title: '全量 411 有效音节',
+    badge: '极限验收',
+    description: '覆盖全部常用汉字对应的有效音节，验收是否全部达成条件反射。',
+  },
+] as const
+
+function ziranmaPoolStats(presetId: string): ZiranmaPoolStats | null {
+  const info = getZiranmaPresetSyllables(presetId, ziranmaCatalog.value, ziranmaMastery.records, ziranmaMastery.rules)
+  if (!info)
+    return null
+  return ziranmaMastery.getPoolStats(info.items.map(item => item.syllable))
+}
+
+function ziranmaProgressPercent(stats: ZiranmaPoolStats | null): number {
+  if (!stats || stats.total === 0)
+    return 0
+  return Math.min(100, Math.round((stats.mastered / stats.total) * 100))
+}
+
+function ziranmaKeyHeatClass(key: string): string {
+  const stat = ziranmaKeyMasteryMap.value.get(key)
+  if (!stat || stat.total === 0)
+    return 'bg-card border-border hover:border-primary/50'
+  if (stat.status === 'mastered')
+    return 'bg-emerald-500/10 border-emerald-500/50 hover:border-emerald-500/80'
+  if (stat.status === 'weak')
+    return 'bg-rose-500/10 border-rose-500/50 hover:border-rose-500/80'
+  if (stat.status === 'learning')
+    return 'bg-amber-500/10 border-amber-500/45 hover:border-amber-500/75'
+  return 'bg-card border-border hover:border-primary/50'
+}
+
+function startZiranmaSyllableDrill(presetId: string): void {
+  const info = getZiranmaPresetSyllables(presetId, ziranmaCatalog.value, ziranmaMastery.records, ziranmaMastery.rules)
+  if (!info)
+    return
+  activeZiranmaDrill.value = {
+    title: info.title,
+    subtitle: '2 键直测音节过筛，自动区分声母/韵母错键，已会音节自动跳过。',
+    pool: info.items,
+  }
+}
+
+function openZiranmaDialog(presetId: string): void {
+  const info = getZiranmaPresetSyllables(presetId, ziranmaCatalog.value, ziranmaMastery.records, ziranmaMastery.rules)
+  if (!info)
+    return
+  ziranmaDialogState.value = {
+    open: true,
+    title: info.title,
+    items: info.items,
+  }
+}
+
+function onZiranmaDialogOpenChange(open: boolean): void {
+  ziranmaDialogState.value = {
+    ...ziranmaDialogState.value,
+    open,
+  }
+}
+
+function getArticleZiranmaScore(content: string): ZiranmaArticleScore | null {
+  if (!data.value || settings.state.scheme !== 'ziranma')
+    return null
+  return scoreArticleForZiranma(content, data.value.index, ziranmaMastery.records, ziranmaMastery.rules)
+}
+
 const allArticles = computed(() => [
   ...articlesStore.customArticles,
   ...(data.value?.articles ?? []),
 ])
+
+const recommendedArticles = computed(() => {
+  const list = [...allArticles.value]
+  list.sort((a, b) => {
+    const favA = articlesStore.isFavorite(a.id)
+      ? 1
+      : 0
+    const favB = articlesStore.isFavorite(b.id)
+      ? 1
+      : 0
+    if (favA !== favB)
+      return favB - favA
+    if (settings.state.scheme === 'ziranma' && data.value) {
+      const sa = scoreArticleForZiranma(a.content, data.value.index, ziranmaMastery.records, ziranmaMastery.rules)
+      const sb = scoreArticleForZiranma(b.content, data.value.index, ziranmaMastery.records, ziranmaMastery.rules)
+      if (sa.unmasteredCount !== sb.unmasteredCount)
+        return sb.unmasteredCount - sa.unmasteredCount
+    }
+    return 0
+  })
+  return list.slice(0, 8)
+})
 
 const drillCatalog = computed(() => {
   if (!data.value)
@@ -275,6 +436,14 @@ onMounted(async () => {
       :items="activeFlashcard.items"
       :scheme="activeFlashcard.scheme"
       @close="activeFlashcard = null"
+    />
+
+    <ZiranmaSyllableDrill
+      v-else-if="activeZiranmaDrill"
+      :title="activeZiranmaDrill.title"
+      :subtitle="activeZiranmaDrill.subtitle"
+      :pool="activeZiranmaDrill.pool"
+      @close="activeZiranmaDrill = null"
     />
 
     <template v-else>
@@ -718,26 +887,45 @@ onMounted(async () => {
               <div>
                 <CardTitle class="flex gap-2 items-center">
                   <Sparkles class="text-primary size-4" />
-                  自然码双拼键位图
+                  自然码双拼键位熟度图
                 </CardTitle>
-                <CardDescription>严格对齐 Rime double_pinyin.schema.yaml 拼写代数。</CardDescription>
+                <CardDescription>严格对齐 Rime double_pinyin.schema.yaml 拼写代数；点击任意键位可专练该键关联音节。</CardDescription>
               </div>
-              <div class="flex gap-2 items-center">
+              <div class="flex flex-wrap gap-2 items-center">
+                <Badge variant="secondary" class="text-xs font-normal tabular-nums">
+                  已会 {{ ziranmaTotalStats.mastered }}/{{ ziranmaTotalStats.total }} · 巩固 {{ ziranmaTotalStats.learning }} · 薄弱 {{ ziranmaTotalStats.weak }}
+                </Badge>
+                <Button
+                  :variant="settings.state.skipMasteredSyllables ? 'secondary' : 'outline'"
+                  size="sm"
+                  class="text-xs h-8"
+                  @click="settings.state.skipMasteredSyllables = !settings.state.skipMasteredSyllables"
+                >
+                  {{ settings.state.skipMasteredSyllables ? '跳过已会' : '包含已会' }}
+                </Button>
+                <Button variant="outline" size="sm" class="text-xs h-8" @click="openZiranmaDialog('zrm-all')">
+                  <ListChecks class="mr-1 size-3.5" />
+                  音节表
+                </Button>
                 <Button size="sm" @click="startZiranmaFlashcard('all')">
-                  全键位韵母闪卡
+                  韵母闪卡
                 </Button>
                 <Button variant="outline" size="sm" @click="startZiranmaFlashcard('hard')">
-                  高频难点闪卡
+                  难点闪卡
                 </Button>
               </div>
             </CardHeader>
             <CardContent class="flex flex-col gap-4">
               <div class="pb-1 flex flex-col gap-1.5 overflow-x-auto">
                 <div v-for="(row, rowIdx) in ROWS" :key="rowIdx" class="flex gap-1.5 min-w-max justify-center">
-                  <div
+                  <button
                     v-for="key in row"
                     :key="key"
-                    class="px-2 py-1.5 border rounded-xl bg-card flex flex-col h-16 w-[4.8rem] justify-between"
+                    type="button"
+                    class="px-2 py-1.5 text-left border rounded-xl flex flex-col h-[4.6rem] w-[5.1rem] transition-all justify-between"
+                    :class="ziranmaKeyHeatClass(key)"
+                    :title="`点击专练键位 ${key.toUpperCase()} 关联音节（已会 ${ziranmaKeyMasteryMap.get(key)?.mastered ?? 0}/${ziranmaKeyMasteryMap.get(key)?.total ?? 0}）`"
+                    @click="startZiranmaSyllableDrill(`zrm-key:${key}`)"
                   >
                     <div class="leading-none flex items-center justify-between">
                       <span class="text-sm font-mono font-semibold uppercase">{{ key }}</span>
@@ -747,11 +935,29 @@ onMounted(async () => {
                       >
                         {{ ziranmaMap.get(key)?.initial }}
                       </span>
+                      <span
+                        v-else-if="ziranmaKeyMasteryMap.get(key)"
+                        class="text-[10px] text-muted-foreground font-mono tabular-nums"
+                      >
+                        {{ ziranmaKeyMasteryMap.get(key)!.mastered }}/{{ ziranmaKeyMasteryMap.get(key)!.total }}
+                      </span>
                     </div>
-                    <div class="text-xs text-muted-foreground leading-tight font-mono">
+                    <div class="text-xs text-muted-foreground leading-tight font-mono truncate">
                       {{ ziranmaMap.get(key)?.finals.join(' ') }}
                     </div>
-                  </div>
+                    <div
+                      v-if="ziranmaKeyMasteryMap.get(key)"
+                      class="rounded-full bg-foreground/10 h-1 overflow-hidden"
+                    >
+                      <div
+                        class="h-full transition-all"
+                        :class="ziranmaKeyMasteryMap.get(key)!.status === 'mastered'
+                          ? 'bg-emerald-500'
+                          : (ziranmaKeyMasteryMap.get(key)!.status === 'weak' ? 'bg-rose-500' : 'bg-amber-500')"
+                        :style="{ width: `${Math.round(ziranmaKeyMasteryMap.get(key)!.masteryRatio * 100)}%` }"
+                      />
+                    </div>
+                  </button>
                 </div>
               </div>
 
@@ -773,6 +979,98 @@ onMounted(async () => {
           </Card>
         </section>
 
+        <section v-if="settings.state.scheme === 'ziranma'" class="flex flex-col gap-4">
+          <div>
+            <h2 class="text-lg tracking-tight font-semibold">
+              音节过筛训练（2 键直测 · 自动跳过已会）
+            </h2>
+            <p class="text-xs text-muted-foreground mt-0.5">
+              用英文键盘直接敲 2 个双拼键，精准区分声母/韵母错键；达标音节自动标熟并跳过，与文章跟打共享同一份熟度表。
+            </p>
+          </div>
+
+          <Card class="transition-colors hover:border-rose-500/40">
+            <CardContent class="flex flex-wrap gap-4 items-center justify-between">
+              <div class="flex flex-col gap-1">
+                <div class="text-sm font-semibold flex flex-wrap gap-2 items-center">
+                  累计薄弱音节专练
+                  <Badge variant="secondary" class="text-[11px] tabular-nums">
+                    当前 {{ ziranmaWeakItems.length }} 音节
+                  </Badge>
+                </div>
+                <p class="text-xs text-muted-foreground">
+                  汇总直测与文章跟打中出错、看提示或偏慢的音节，集中回炉直到全部标熟。
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2 items-center">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  :disabled="ziranmaWeakItems.length === 0"
+                  @click="openZiranmaDialog('zrm-weak')"
+                >
+                  <ListChecks class="mr-1 size-3.5" />
+                  音节表
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  :disabled="ziranmaWeakItems.length === 0"
+                  @click="startZiranmaSyllableDrill('zrm-weak')"
+                >
+                  开始直测
+                  <ArrowRight class="ml-1 size-3.5" />
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <div class="gap-4 grid md:grid-cols-2">
+            <Card
+              v-for="card in ZIRANMA_POOL_CARDS"
+              :key="card.id"
+              class="flex flex-col transition-colors justify-between hover:border-primary/40"
+            >
+              <CardHeader>
+                <div class="flex gap-2 items-center justify-between">
+                  <CardTitle class="text-base">
+                    {{ card.title }}
+                  </CardTitle>
+                  <Badge variant="secondary" class="text-[11px] shrink-0">
+                    {{ card.badge }}
+                  </Badge>
+                </div>
+                <CardDescription class="text-xs leading-relaxed">
+                  {{ card.description }}
+                </CardDescription>
+              </CardHeader>
+              <CardContent class="flex flex-col gap-3">
+                <div v-if="ziranmaPoolStats(card.id)" class="rounded-full bg-muted h-1 overflow-hidden">
+                  <div
+                    class="h-full transition-all duration-200"
+                    :class="ziranmaPoolStats(card.id)!.remaining === 0 ? 'bg-emerald-500' : 'bg-primary'"
+                    :style="{ width: `${ziranmaProgressPercent(ziranmaPoolStats(card.id))}%` }"
+                  />
+                </div>
+                <div class="flex flex-wrap gap-2 items-center justify-between">
+                  <span v-if="ziranmaPoolStats(card.id)" class="text-xs text-muted-foreground tabular-nums">
+                    已会 {{ ziranmaPoolStats(card.id)!.mastered }}/{{ ziranmaPoolStats(card.id)!.total }}（剩 {{ ziranmaPoolStats(card.id)!.remaining }}）
+                  </span>
+                  <div class="flex gap-1.5 items-center">
+                    <Button size="sm" variant="ghost" class="text-xs px-2 h-8" @click="openZiranmaDialog(card.id)">
+                      音节表
+                    </Button>
+                    <Button size="sm" variant="outline" @click="startZiranmaSyllableDrill(card.id)">
+                      开始直测
+                      <ArrowRight class="ml-1 size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </section>
+
         <section class="flex flex-col gap-4">
           <div class="flex flex-wrap gap-2 items-center justify-between">
             <div>
@@ -780,18 +1078,18 @@ onMounted(async () => {
                 文章跟打推荐
               </h2>
               <p class="text-xs text-muted-foreground mt-0.5">
-                全拼与自然码双拼采用整句/词组输入，仅提供文章连贯跟打（不练乱序单字）。
+                全拼与自然码双拼采用整句/词组输入；自然码文章结算时会自动把单音字音节熟度同步到上方键位图。
               </p>
             </div>
             <Button variant="outline" size="sm" @click="router.push('/articles')">
-              前往文章库 / 导入
+              查看全部 {{ allArticles.length }} 篇文章
               <ArrowRight class="ml-1 size-3.5" />
             </Button>
           </div>
 
           <div class="gap-4 grid md:grid-cols-2">
             <Card
-              v-for="article in allArticles"
+              v-for="article in recommendedArticles"
               :key="article.id"
               class="flex flex-col transition-colors justify-between hover:border-primary/40"
             >
@@ -799,20 +1097,29 @@ onMounted(async () => {
                 <div class="flex gap-2 items-center justify-between">
                   <CardTitle class="text-base flex gap-2 items-center">
                     <BookOpen class="text-primary shrink-0 size-4" />
-                    {{ article.title }}
+                    {{ articlesStore.isFavorite(article.id) ? `★ ${article.title}` : article.title }}
                   </CardTitle>
                   <Badge variant="secondary" class="text-[11px] shrink-0">
                     {{ article.category }}
                   </Badge>
                 </div>
                 <CardDescription class="text-xs leading-relaxed line-clamp-2">
-                  {{ article.content }}
+                  {{ article.content.replace(/\n+/g, ' ') }}
                 </CardDescription>
               </CardHeader>
-              <CardContent class="flex gap-2 items-center justify-between">
-                <span class="text-xs text-muted-foreground font-mono">
-                  {{ [...article.content].length }} 字
-                </span>
+              <CardContent class="flex flex-wrap gap-2 items-center justify-between">
+                <div class="text-xs text-muted-foreground flex flex-wrap gap-2 items-center tabular-nums">
+                  <span class="font-mono">{{ [...article.content.replace(/\n/g, '')].length }} 字</span>
+                  <template v-if="getArticleZiranmaScore(article.content)">
+                    <span>· 含 {{ getArticleZiranmaScore(article.content)!.unmasteredCount }} 未会音节</span>
+                    <span
+                      v-if="getArticleZiranmaScore(article.content)!.weakCount > 0"
+                      class="text-rose-600 dark:text-rose-400"
+                    >
+                      ({{ getArticleZiranmaScore(article.content)!.weakCount }} 薄弱)
+                    </span>
+                  </template>
+                </div>
                 <Button size="sm" variant="outline" @click="startArticle(article.id)">
                   开始跟打
                   <ArrowRight class="ml-1 size-3.5" />
@@ -831,6 +1138,13 @@ onMounted(async () => {
       :pool="poolDialogState.pool"
       :index="data.index"
       @update:open="onPoolDialogOpenChange"
+    />
+
+    <ZiranmaSyllableMasteryDialog
+      :open="ziranmaDialogState.open"
+      :title="ziranmaDialogState.title"
+      :items="ziranmaDialogState.items"
+      @update:open="onZiranmaDialogOpenChange"
     />
   </div>
 </template>

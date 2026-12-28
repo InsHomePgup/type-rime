@@ -4,10 +4,13 @@ import type { PresetOption } from '@/engine/scheme'
 import type { TigerRunMasteryDelta } from '@/engine/tiger-mastery'
 import type { ArticleItem, SchemeId } from '@/engine/types'
 import type { HintMode, TypingSession, TypingSnapshot } from '@/engine/typing-session'
+import type { ZiranmaRunMasteryDelta } from '@/engine/ziranma-mastery'
 import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   ListChecks,
   RefreshCw,
@@ -28,6 +31,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import {
+  getNextUnfinishedSegmentIndex,
+  normalizeArticleForTyping,
+  splitArticleIntoSegments,
+} from '@/engine/articles'
 import { DRILL_MASTERY_TARGET, isDrillMastered } from '@/engine/progress'
 import {
   buildDrillText,
@@ -42,6 +50,7 @@ import { createTypingSession } from '@/engine/typing-session'
 import { playCommitSound, playErrorSound, playKeyClick } from '@/lib/sound'
 import { useDrillProgressStore } from '@/stores/drill-progress'
 import { useTigerMasteryStore } from '@/stores/tiger-mastery'
+import { useZiranmaMasteryStore } from '@/stores/ziranma-mastery'
 
 const props = defineProps<{
   index: DictionaryIndex
@@ -52,6 +61,8 @@ const settings = useSettingsStore()
 const articlesStore = useArticlesStore()
 const drillProgress = useDrillProgressStore()
 const tigerMastery = useTigerMasteryStore()
+const ziranmaMastery = useZiranmaMasteryStore()
+const router = useRouter()
 
 const HINT_OPTIONS: Array<{ id: HintMode, label: string }> = [
   { id: 'full', label: '全显' },
@@ -78,6 +89,7 @@ const lastRunBadge = ref<{
   mastered: boolean
 } | null>(null)
 const lastRunMasteryDelta = ref<TigerRunMasteryDelta | null>(null)
+const lastRunZiranmaDelta = ref<ZiranmaRunMasteryDelta | null>(null)
 const drillMasteryMeta = ref<{
   totalPoolSize: number
   remainingCount: number
@@ -88,6 +100,8 @@ const forceIncludeMasteredOnce = ref(false)
 const poolDialogOpen = ref(false)
 const poolDialogDirty = ref(false)
 const markedMasteredFlashChar = ref<string | null>(null)
+const activeArticleId = ref<string | null>(null)
+const activeSegmentIndex = ref(0)
 const inputValue = ref('')
 const isComposing = ref(false)
 const compositionText = ref('')
@@ -132,7 +146,37 @@ const allArticles = computed(() => [
   ...props.articles,
 ])
 
-const presetOptions = computed(() => getPresetOptions(settings.state.scheme, allArticles.value))
+const activeArticle = computed<ArticleItem | null>(() => {
+  if (!isArticleMode.value || !activeArticleId.value)
+    return null
+  return allArticles.value.find(item => item.id === activeArticleId.value) ?? null
+})
+
+const articleSegments = computed(() => {
+  if (!activeArticle.value)
+    return []
+  return splitArticleIntoSegments(activeArticle.value.content)
+})
+
+const hasMultipleSegments = computed(() => articleSegments.value.length > 1)
+const isSegmentedActive = computed(() => hasMultipleSegments.value && settings.state.articleSegmentMode === 'segment')
+const hasNextSegment = computed(() => isSegmentedActive.value && activeSegmentIndex.value + 1 < articleSegments.value.length)
+const isArticleLastSegmentFinished = computed(() => Boolean(isSegmentedActive.value && snapshot.value?.isFinished && !hasNextSegment.value))
+
+const presetOptions = computed(() => {
+  const options = getPresetOptions(settings.state.scheme, allArticles.value)
+  return options.map((opt) => {
+    if (!opt.isArticle)
+      return opt
+    const articleId = opt.id.slice('article:'.length)
+    if (!articlesStore.isFavorite(articleId))
+      return opt
+    return {
+      ...opt,
+      label: `★ ${opt.label}`,
+    }
+  })
+})
 
 const groupedPresetOptions = computed(() => {
   const groups: Array<{ group: string, items: PresetOption[] }> = []
@@ -276,6 +320,7 @@ function startSession(
   hasRecordedMasteryCurrentRun.value = false
   lastRunBadge.value = null
   lastRunMasteryDelta.value = null
+  lastRunZiranmaDelta.value = null
   markedMasteredFlashChar.value = null
   inputValue.value = ''
   compositionText.value = ''
@@ -312,8 +357,25 @@ function recordFinishedRunIfNeeded(): void {
       }
     }
   }
+  else if (settings.state.scheme === 'ziranma' && !hasRecordedMasteryCurrentRun.value) {
+    hasRecordedMasteryCurrentRun.value = true
+    lastRunZiranmaDelta.value = ziranmaMastery.recordArticleSession(
+      snap.records,
+      props.index,
+      settings.state.hintMode,
+    )
+  }
 
   const presetId = activePresetId.value
+  if (isArticleMode.value && activeArticleId.value) {
+    if (isSegmentedActive.value) {
+      articlesStore.markSegmentCompleted(activeArticleId.value, activeSegmentIndex.value, articleSegments.value.length)
+    }
+    else if (articleSegments.value.length > 0) {
+      articlesStore.markAllSegmentsCompleted(activeArticleId.value, articleSegments.value.length)
+    }
+  }
+
   if (!presetId || hasRecordedCurrentRun.value)
     return
   if (snap.completedCount < 10 && snap.completedCount < snap.totalTypableCount)
@@ -390,7 +452,78 @@ function loadNewDrill(overrideIncludeMastered = false): void {
     return
   }
 
+  if (drill.isArticle) {
+    const resolvedId = settings.state.presetId.startsWith('article:')
+      ? settings.state.presetId.slice('article:'.length)
+      : (allArticles.value[0]?.id ?? null)
+    const found = resolvedId
+      ? allArticles.value.find(item => item.id === resolvedId)
+      : undefined
+    activeArticleId.value = found?.id ?? null
+
+    if (found) {
+      const segments = splitArticleIntoSegments(found.content)
+      if (settings.state.articleSegmentMode === 'segment' && segments.length > 1) {
+        const progress = articlesStore.getProgress(found.id)
+        const completed = progress?.totalSegments === segments.length
+          ? progress.completedSegments
+          : []
+        const nextIdx = getNextUnfinishedSegmentIndex(segments.length, completed)
+        activeSegmentIndex.value = nextIdx
+        const seg = segments[nextIdx]!
+        startSession(seg.text, `${found.title} · 第 ${nextIdx + 1}/${segments.length} 段`, true, settings.state.presetId)
+        return
+      }
+      activeSegmentIndex.value = 0
+      startSession(normalizeArticleForTyping(found.content), found.title, true, settings.state.presetId)
+      return
+    }
+  }
+  else {
+    activeArticleId.value = null
+    activeSegmentIndex.value = 0
+  }
+
   startSession(drill.text, drill.title, drill.isArticle, settings.state.presetId)
+}
+
+function goToArticleSegment(index: number): void {
+  const article = activeArticle.value
+  const segments = articleSegments.value
+  if (!article || segments.length === 0)
+    return
+  const clamped = Math.max(0, Math.min(index, segments.length - 1))
+  activeSegmentIndex.value = clamped
+  articlesStore.setLastSegment(article.id, clamped, segments.length)
+  if (settings.state.articleSegmentMode !== 'segment') {
+    settings.state.articleSegmentMode = 'segment'
+  }
+  const seg = segments[clamped]!
+  startSession(seg.text, `${article.title} · 第 ${clamped + 1}/${segments.length} 段`, true, settings.state.presetId)
+}
+
+function toggleArticleSegmentMode(): void {
+  const article = activeArticle.value
+  if (!article)
+    return
+  settings.state.articleSegmentMode = settings.state.articleSegmentMode === 'segment'
+    ? 'full'
+    : 'segment'
+  const segments = articleSegments.value
+  if (settings.state.articleSegmentMode === 'segment' && segments.length > 1) {
+    const progress = articlesStore.getProgress(article.id)
+    const completed = progress?.totalSegments === segments.length
+      ? progress.completedSegments
+      : []
+    const nextIdx = getNextUnfinishedSegmentIndex(segments.length, completed)
+    activeSegmentIndex.value = nextIdx
+    const seg = segments[nextIdx]!
+    startSession(seg.text, `${article.title} · 第 ${nextIdx + 1}/${segments.length} 段`, true, settings.state.presetId)
+  }
+  else {
+    activeSegmentIndex.value = 0
+    startSession(normalizeArticleForTyping(article.content), article.title, true, settings.state.presetId)
+  }
 }
 
 function toggleSkipMastered(): void {
@@ -440,6 +573,10 @@ function markCurrentCharMastered(): void {
 }
 
 function loadNextDrill(): void {
+  if (hasNextSegment.value) {
+    goToArticleSegment(activeSegmentIndex.value + 1)
+    return
+  }
   if (isArticleMode.value && allArticles.value.length > 1) {
     const currentId = settings.state.presetId.startsWith('article:')
       ? settings.state.presetId.slice('article:'.length)
@@ -717,6 +854,45 @@ onUnmounted(() => {
           >
             {{ n }}
           </button>
+        </div>
+
+        <div v-else-if="hasMultipleSegments" class="flex flex-wrap gap-1.5 items-center">
+          <div
+            v-if="isSegmentedActive"
+            class="p-0.5 border rounded-lg bg-muted/40 flex gap-0.5 items-center"
+          >
+            <Button
+              variant="ghost"
+              size="icon"
+              class="size-7"
+              :disabled="activeSegmentIndex <= 0"
+              title="上一段"
+              @click="goToArticleSegment(activeSegmentIndex - 1)"
+            >
+              <ChevronLeft class="size-3.5" />
+            </Button>
+            <span class="text-xs px-1.5 tabular-nums">
+              {{ activeSegmentIndex + 1 }} / {{ articleSegments.length }} 段
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              class="size-7"
+              :disabled="activeSegmentIndex + 1 >= articleSegments.length"
+              title="下一段"
+              @click="goToArticleSegment(activeSegmentIndex + 1)"
+            >
+              <ChevronRight class="size-3.5" />
+            </Button>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            class="text-xs h-8"
+            @click="toggleArticleSegmentMode"
+          >
+            {{ settings.state.articleSegmentMode === 'segment' ? '自然分段' : '整篇连打' }}
+          </Button>
         </div>
       </div>
 
@@ -1202,6 +1378,51 @@ onUnmounted(() => {
             </Button>
           </div>
 
+          <div
+            v-if="settings.state.scheme === 'ziranma' && lastRunZiranmaDelta"
+            class="px-4 py-3 border rounded-xl bg-emerald-500/[0.04] flex flex-wrap gap-3 items-center justify-between"
+          >
+            <div class="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 items-center tabular-nums">
+              <span v-if="lastRunZiranmaDelta.newlyMastered.length > 0" class="text-emerald-700 font-medium dark:text-emerald-400">
+                新标熟音节 +{{ lastRunZiranmaDelta.newlyMastered.length }}
+                <span class="text-muted-foreground font-mono font-normal">（{{ lastRunZiranmaDelta.newlyMastered.slice(0, 8).join(' ') }}{{ lastRunZiranmaDelta.newlyMastered.length > 8 ? '…' : '' }}）</span>
+              </span>
+              <span v-else-if="lastRunZiranmaDelta.skippedAutoMasterBecauseFullHint" class="text-amber-600 dark:text-amber-400">
+                全显模式下不自动标熟音节
+              </span>
+              <span v-else>
+                本篇暂无新标熟音节
+              </span>
+              <span v-if="lastRunZiranmaDelta.weakFinalKeys.length > 0" class="text-rose-600 dark:text-rose-400">
+                薄弱韵母键：{{ lastRunZiranmaDelta.weakFinalKeys.map(k => k.toUpperCase()).join(' ') }}
+              </span>
+              <span v-if="lastRunZiranmaDelta.weakSyllables.length > 0" class="text-rose-600 dark:text-rose-400">
+                偏慢/错音节：{{ lastRunZiranmaDelta.weakSyllables.slice(0, 6).join(' ') }}
+              </span>
+              <span>
+                累计已会 <strong class="text-foreground">{{ ziranmaMastery.summary.mastered }}</strong> 音节
+              </span>
+            </div>
+
+            <Button
+              size="sm"
+              variant="ghost"
+              class="text-xs h-7"
+              @click="router.push('/drills')"
+            >
+              前往专项练薄弱音节
+              <ArrowRight class="ml-1 size-3.5" />
+            </Button>
+          </div>
+
+          <div
+            v-if="isArticleLastSegmentFinished"
+            class="text-xs text-emerald-700 px-4 py-2.5 border border-emerald-500/40 rounded-xl bg-emerald-500/[0.06] flex gap-2 items-center dark:text-emerald-400"
+          >
+            <CheckCircle2 class="shrink-0 size-4" />
+            <span>全篇 {{ articleSegments.length }} 段已全部跟打完成！</span>
+          </div>
+
           <div class="flex flex-wrap gap-3 items-center">
             <Button
               v-if="nextTigerChunk && activePoolStats && activePoolStats.remaining === 0"
@@ -1214,7 +1435,12 @@ onUnmounted(() => {
               :variant="nextTigerChunk && activePoolStats && activePoolStats.remaining === 0 ? 'outline' : 'default'"
               @click="loadNextDrill"
             >
-              {{ isArticleMode ? '下一篇文章 (Enter)' : '再来一组 (Enter)' }}
+              <template v-if="hasNextSegment">
+                下一段（第 {{ activeSegmentIndex + 2 }}/{{ articleSegments.length }} 段 · Enter）
+              </template>
+              <template v-else>
+                {{ isArticleMode ? '下一篇文章 (Enter)' : '再来一组 (Enter)' }}
+              </template>
             </Button>
             <Button
               v-if="nextTigerChunk && !(activePoolStats && activePoolStats.remaining === 0)"
@@ -1225,6 +1451,13 @@ onUnmounted(() => {
               <ArrowRight class="ml-1 size-3.5" />
             </Button>
             <Button
+              v-if="isArticleLastSegmentFinished"
+              variant="outline"
+              @click="goToArticleSegment(0)"
+            >
+              从第 1 段重打
+            </Button>
+            <Button
               v-if="settings.state.scheme === 'tiger' && snapshot.weakChars.length > 0"
               variant="outline"
               @click="practiceWeakChars"
@@ -1232,7 +1465,7 @@ onUnmounted(() => {
               专练本轮错/慢字
             </Button>
             <Button variant="outline" @click="restartCurrent">
-              {{ isArticleMode ? '重打本篇' : '重打本组' }}
+              {{ isSegmentedActive ? '重打本段' : (isArticleMode ? '重打本篇' : '重打本组') }}
             </Button>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import type {
+  ArticleItem,
   DictMeta,
   PinyinEntryTuple,
   TigerCoreFile,
@@ -236,6 +237,30 @@ function parseTigerDict(
   }
 }
 
+async function loadMergedArticles(): Promise<ArticleItem[]> {
+  let classics: ArticleItem[] = []
+  try {
+    const raw = await readFile(path.resolve(import.meta.dirname, './classics-corpus.json'), 'utf8')
+    classics = JSON.parse(raw) as ArticleItem[]
+  }
+  catch {
+    classics = []
+  }
+
+  const seen = new Set<string>()
+  const merged: ArticleItem[] = []
+  for (const item of [
+    ...classics,
+    ...SEED_ARTICLES,
+  ]) {
+    if (seen.has(item.id))
+      continue
+    seen.add(item.id)
+    merged.push(item)
+  }
+  return merged
+}
+
 async function main(): Promise<void> {
   const rimeDir = resolveRimeDir()
   const outDir = path.resolve(import.meta.dirname, '../public/data')
@@ -247,12 +272,14 @@ async function main(): Promise<void> {
     huCfText,
     tigerDictText,
     tigerExtText,
+    articles,
   ] = await Promise.all([
     readFile(path.join(rimeDir, 'cn_dicts/8105.dict.yaml'), 'utf8'),
     readFile(path.join(rimeDir, 'core2022.dict.yaml'), 'utf8'),
     readFile(path.join(rimeDir, 'opencc/hu_cf.txt'), 'utf8'),
     readFile(path.join(rimeDir, 'tiger.dict.yaml'), 'utf8'),
     readFile(path.join(rimeDir, 'tiger.extended.dict.yaml'), 'utf8'),
+    loadMergedArticles(),
   ])
 
   const pinyin = parse8105(dict8105Text)
@@ -281,7 +308,7 @@ async function main(): Promise<void> {
       tigerMultiCodeChars: tiger.multiCodeCount,
       tigerCollisionGroups: tiger.coreCollisionGroups,
       tigerFastSymbols: fastSymbols.length,
-      articles: SEED_ARTICLES.length,
+      articles: articles.length,
     },
   }
 
@@ -289,7 +316,7 @@ async function main(): Promise<void> {
     writeFile(path.join(outDir, 'pinyin-core.json'), JSON.stringify(pinyin.entries)),
     writeFile(path.join(outDir, 'tiger-core.json'), JSON.stringify(tigerCoreFile)),
     writeFile(path.join(outDir, 'tiger-full.json'), JSON.stringify(tiger.fullEntries)),
-    writeFile(path.join(outDir, 'articles.json'), JSON.stringify(SEED_ARTICLES, null, 2)),
+    writeFile(path.join(outDir, 'articles.json'), JSON.stringify(articles, null, 2)),
     writeFile(path.join(outDir, 'meta.json'), JSON.stringify(meta, null, 2)),
   ])
 
