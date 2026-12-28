@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { LoadedCoreData } from '@/engine/dictionary'
 import type { FlashcardItem, FlashcardMode } from '@/engine/flashcard'
+import type { TigerPoolMasteryStats } from '@/engine/tiger-mastery'
 import type { SchemeId } from '@/engine/types'
-import { ArrowRight, BookOpen, CheckCircle2, Loader2, RotateCcw, Sparkles } from '@lucide/vue'
+import { ArrowRight, BookOpen, CheckCircle2, ListChecks, Loader2, RotateCcw, Sparkles } from '@lucide/vue'
+import TigerPoolMasteryDialog from '@/components/TigerPoolMasteryDialog.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,16 +16,19 @@ import {
 import { DRILL_MASTERY_TARGET, isDrillMastered } from '@/engine/progress'
 import {
   getSpecialDrillCatalog,
+  getTigerPresetPool,
   getTigerStageCatalog,
   SCHEME_META,
 } from '@/engine/scheme'
 import { SCHEME_IDS } from '@/engine/types'
 import { ZIRANMA_KEYMAP } from '@/engine/ziranma'
 import { useDrillProgressStore } from '@/stores/drill-progress'
+import { useTigerMasteryStore } from '@/stores/tiger-mastery'
 
 const settings = useSettingsStore()
 const articlesStore = useArticlesStore()
 const drillProgress = useDrillProgressStore()
+const tigerMastery = useTigerMasteryStore()
 const router = useRouter()
 
 const data = shallowRef<LoadedCoreData | null>(null)
@@ -132,11 +137,66 @@ const chunkProgressSummary = computed(() => {
 const hasAnyProgress = computed(() => Object.keys(drillProgress.records).length > 0)
 const confirmingClear = ref(false)
 
+const poolDialogState = ref<{
+  open: boolean
+  title: string
+  pool: string[]
+}>({
+  open: false,
+  title: '',
+  pool: [],
+})
+
+const weakPoolChars = computed(() => {
+  if (!data.value)
+    return []
+  return getTigerPresetPool('tiger-weak', data.value.index, tigerMastery.records, tigerMastery.rules)?.pool ?? []
+})
+
+function presetMasteryStats(presetId: string): TigerPoolMasteryStats | null {
+  if (!data.value)
+    return null
+  const info = getTigerPresetPool(presetId, data.value.index, tigerMastery.records, tigerMastery.rules)
+  if (!info)
+    return null
+  return tigerMastery.getPoolStats(info.pool)
+}
+
+function poolProgressPercent(stats: TigerPoolMasteryStats | null): number {
+  if (!stats || stats.total === 0)
+    return 0
+  return Math.min(100, Math.round((stats.mastered / stats.total) * 100))
+}
+
+function openPoolDialog(presetId: string): void {
+  if (!data.value)
+    return
+  const info = getTigerPresetPool(presetId, data.value.index, tigerMastery.records, tigerMastery.rules)
+  if (!info)
+    return
+  poolDialogState.value = {
+    open: true,
+    title: info.title,
+    pool: info.pool,
+  }
+}
+
+function onPoolDialogOpenChange(open: boolean): void {
+  poolDialogState.value = {
+    ...poolDialogState.value,
+    open,
+  }
+}
+
 function stageMasteredCount(stageId: string): number {
   const stage = tigerStages.value.find(item => item.id === stageId)
   if (!stage)
     return 0
   return stage.chunks.filter(chunk => isDrillMastered(drillProgress.getRecord(chunk.id))).length
+}
+
+function stageMasteredCharsStats(stageId: string): TigerPoolMasteryStats | null {
+  return presetMasteryStats(stageId)
 }
 
 function clearProgressConfirmed(): void {
@@ -263,8 +323,22 @@ onMounted(async () => {
 
             <div class="flex flex-wrap gap-2.5 items-center">
               <Badge variant="secondary" class="text-xs font-normal tabular-nums">
-                已练 {{ chunkProgressSummary.practiced }}/{{ chunkProgressSummary.total }} 组 · 参考达标 {{ chunkProgressSummary.mastered }}/{{ chunkProgressSummary.total }} 组
+                总已会 {{ tigerMastery.summary.mastered }} 字 · 巩固中 {{ tigerMastery.summary.learning }} · 薄弱 {{ tigerMastery.summary.weak }}
               </Badge>
+
+              <Badge variant="outline" class="text-xs font-normal tabular-nums">
+                已练 {{ chunkProgressSummary.practiced }}/{{ chunkProgressSummary.total }} 组 · 达标 {{ chunkProgressSummary.mastered }}/{{ chunkProgressSummary.total }}
+              </Badge>
+
+              <Button
+                :variant="settings.state.skipMasteredChars ? 'secondary' : 'outline'"
+                size="sm"
+                class="text-xs h-8"
+                title="开启后训练时自动跳过已掌握的熟字"
+                @click="settings.state.skipMasteredChars = !settings.state.skipMasteredChars"
+              >
+                {{ settings.state.skipMasteredChars ? '跳过熟字' : '包含熟字' }}
+              </Button>
 
               <div class="flex gap-1.5 items-center" title="选 100 字可一次性无重复刷完整包">
                 <span class="text-xs text-muted-foreground">每轮字数</span>
@@ -341,11 +415,21 @@ onMounted(async () => {
 
               <div class="flex flex-wrap gap-2 items-center">
                 <span
+                  v-if="stageMasteredCharsStats(stage.id)"
+                  class="text-xs text-muted-foreground tabular-nums"
+                >
+                  已会 {{ stageMasteredCharsStats(stage.id)!.mastered }}/{{ stageMasteredCharsStats(stage.id)!.total }}
+                </span>
+                <span
                   v-if="drillProgress.getRecord(stage.id)"
                   class="text-xs text-muted-foreground tabular-nums"
                 >
-                  已练 {{ drillProgress.getRecord(stage.id)!.runs }} 次 · 最高 {{ drillProgress.getRecord(stage.id)!.bestCpm }} 字/分
+                  · 最高 {{ drillProgress.getRecord(stage.id)!.bestCpm }} 字/分
                 </span>
+                <Button size="sm" variant="ghost" class="text-xs h-8" @click="openPoolDialog(stage.id)">
+                  <ListChecks class="mr-1 size-3.5" />
+                  字表
+                </Button>
                 <Button size="sm" variant="outline" @click="startSpecialDrill(stage.id)">
                   整 500 合练
                   <ArrowRight class="ml-1 size-3.5" />
@@ -355,15 +439,18 @@ onMounted(async () => {
 
             <CardContent>
               <div class="gap-3 grid grid-cols-1 lg:grid-cols-5 sm:grid-cols-2">
-                <button
+                <div
                   v-for="chunk in stage.chunks"
                   :key="chunk.id"
-                  type="button"
-                  class="group p-3.5 text-left border rounded-xl bg-background flex flex-col gap-2.5 transition-all hover:border-primary/50 hover:bg-accent/40"
-                  :class="isDrillMastered(drillProgress.getRecord(chunk.id))
+                  role="button"
+                  tabindex="0"
+                  class="group p-3.5 text-left border rounded-xl bg-background flex flex-col gap-2 cursor-pointer transition-all focus-visible:outline-none hover:border-primary/50 hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
+                  :class="(presetMasteryStats(chunk.id)?.remaining === 0 && (presetMasteryStats(chunk.id)?.total ?? 0) > 0) || isDrillMastered(drillProgress.getRecord(chunk.id))
                     ? 'border-emerald-500/45 bg-emerald-500/[0.03]'
                     : ''"
                   @click="startSpecialDrill(chunk.id)"
+                  @keydown.enter.self="startSpecialDrill(chunk.id)"
+                  @keydown.space.self.prevent="startSpecialDrill(chunk.id)"
                 >
                   <div class="flex gap-2 items-center justify-between">
                     <span class="text-sm font-semibold">{{ chunk.shortLabel }}</span>
@@ -372,7 +459,7 @@ onMounted(async () => {
                         {{ chunk.rangeLabel }}
                       </span>
                       <CheckCircle2
-                        v-if="isDrillMastered(drillProgress.getRecord(chunk.id))"
+                        v-if="(presetMasteryStats(chunk.id)?.remaining === 0 && (presetMasteryStats(chunk.id)?.total ?? 0) > 0) || isDrillMastered(drillProgress.getRecord(chunk.id))"
                         class="text-emerald-600 size-3.5 dark:text-emerald-400"
                       />
                     </div>
@@ -382,19 +469,47 @@ onMounted(async () => {
                     {{ chunk.sampleChars.join(' ') }}
                   </div>
 
+                  <template v-if="presetMasteryStats(chunk.id)">
+                    <div class="rounded-full bg-muted h-1 overflow-hidden">
+                      <div
+                        class="h-full transition-all duration-200"
+                        :class="presetMasteryStats(chunk.id)!.remaining === 0 ? 'bg-emerald-500' : 'bg-primary'"
+                        :style="{ width: `${poolProgressPercent(presetMasteryStats(chunk.id))}%` }"
+                      />
+                    </div>
+                    <div class="text-[11px] text-muted-foreground flex gap-1.5 items-center justify-between tabular-nums">
+                      <span>
+                        已会 {{ presetMasteryStats(chunk.id)!.mastered }}/{{ presetMasteryStats(chunk.id)!.total }}
+                        <span
+                          v-if="presetMasteryStats(chunk.id)!.weak > 0"
+                          class="text-rose-600 ml-1 dark:text-rose-400"
+                        >
+                          薄弱 {{ presetMasteryStats(chunk.id)!.weak }}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        class="text-[11px] text-muted-foreground px-1.5 py-0.5 rounded transition-colors hover:text-foreground hover:bg-muted"
+                        @click.stop="openPoolDialog(chunk.id)"
+                      >
+                        字表
+                      </button>
+                    </div>
+                  </template>
+
                   <div
                     v-if="drillProgress.getRecord(chunk.id)"
-                    class="text-[11px] text-muted-foreground mt-auto pt-1 border-t tabular-nums"
+                    class="text-[11px] text-muted-foreground pt-1 border-t tabular-nums"
                   >
                     已练 {{ drillProgress.getRecord(chunk.id)!.runs }} 次 · {{ drillProgress.getRecord(chunk.id)!.bestCpm }} 字/分 · {{ drillProgress.getRecord(chunk.id)!.bestAccuracy }}%
                   </div>
                   <div
                     v-else
-                    class="text-[11px] text-muted-foreground/80 mt-auto pt-1 border-t group-hover:text-primary"
+                    class="text-[11px] text-muted-foreground/80 pt-1 border-t group-hover:text-primary"
                   >
                     未练习 · 点击开始
                   </div>
-                </button>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -408,20 +523,32 @@ onMounted(async () => {
                     {{ freq1500Card.badge }}
                   </Badge>
                   <span
+                    v-if="presetMasteryStats(freq1500Card.id)"
+                    class="text-xs text-muted-foreground font-normal tabular-nums"
+                  >
+                    已会 {{ presetMasteryStats(freq1500Card.id)!.mastered }}/{{ presetMasteryStats(freq1500Card.id)!.total }}（剩 {{ presetMasteryStats(freq1500Card.id)!.remaining }}）
+                  </span>
+                  <span
                     v-if="drillProgress.getRecord(freq1500Card.id)"
                     class="text-xs text-muted-foreground font-normal tabular-nums"
                   >
-                    已练 {{ drillProgress.getRecord(freq1500Card.id)!.runs }} 次 · 最高 {{ drillProgress.getRecord(freq1500Card.id)!.bestCpm }} 字/分 · 最佳 {{ drillProgress.getRecord(freq1500Card.id)!.bestAccuracy }}%
+                    · 最高 {{ drillProgress.getRecord(freq1500Card.id)!.bestCpm }} 字/分 · 最佳 {{ drillProgress.getRecord(freq1500Card.id)!.bestAccuracy }}%
                   </span>
                 </div>
                 <p class="text-xs text-muted-foreground">
                   {{ freq1500Card.description }}
                 </p>
               </div>
-              <Button size="sm" @click="startSpecialDrill(freq1500Card.id)">
-                开始前 1500 合练
-                <ArrowRight class="ml-1 size-3.5" />
-              </Button>
+              <div class="flex flex-wrap gap-2 items-center">
+                <Button size="sm" variant="ghost" @click="openPoolDialog(freq1500Card.id)">
+                  <ListChecks class="mr-1 size-3.5" />
+                  字表
+                </Button>
+                <Button size="sm" @click="startSpecialDrill(freq1500Card.id)">
+                  开始前 1500 合练
+                  <ArrowRight class="ml-1 size-3.5" />
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </section>
@@ -431,6 +558,42 @@ onMounted(async () => {
           <h2 class="text-lg tracking-tight font-semibold">
             简码与实战痛点专项
           </h2>
+
+          <Card class="transition-colors hover:border-rose-500/40">
+            <CardContent class="flex flex-wrap gap-4 items-center justify-between">
+              <div class="flex flex-col gap-1">
+                <div class="text-sm font-semibold flex flex-wrap gap-2 items-center">
+                  累计薄弱生字专练
+                  <Badge variant="secondary" class="text-[11px] tabular-nums">
+                    当前 {{ weakPoolChars.length }} 字
+                  </Badge>
+                </div>
+                <p class="text-xs text-muted-foreground">
+                  自动汇总所有练习中打错、看提示或思考超时的单字，集中回炉练到连顺标熟。
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2 items-center">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  :disabled="weakPoolChars.length === 0"
+                  @click="openPoolDialog('tiger-weak')"
+                >
+                  <ListChecks class="mr-1 size-3.5" />
+                  字表
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  :disabled="weakPoolChars.length === 0"
+                  @click="startSpecialDrill('tiger-weak')"
+                >
+                  专练薄弱字
+                  <ArrowRight class="ml-1 size-3.5" />
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
 
           <Card>
             <CardContent class="flex flex-wrap gap-4 items-center justify-between">
@@ -469,19 +632,27 @@ onMounted(async () => {
                 </CardDescription>
               </CardHeader>
               <CardContent class="flex flex-wrap gap-2 items-center justify-between">
-                <div class="text-xs text-muted-foreground font-mono flex flex-col gap-0.5">
-                  <span>词池 {{ card.poolSize.toLocaleString() }}</span>
+                <div class="text-xs text-muted-foreground flex flex-col gap-0.5 tabular-nums">
+                  <span v-if="presetMasteryStats(card.id)">
+                    已会 {{ presetMasteryStats(card.id)!.mastered }}/{{ presetMasteryStats(card.id)!.total }}（剩 {{ presetMasteryStats(card.id)!.remaining }}）
+                  </span>
+                  <span v-else class="font-mono">词池 {{ card.poolSize.toLocaleString() }}</span>
                   <span
                     v-if="drillProgress.getRecord(card.id)"
-                    class="text-[11px] font-sans tabular-nums"
+                    class="text-[11px]"
                   >
                     已练 {{ drillProgress.getRecord(card.id)!.runs }} 次 · 最高 {{ drillProgress.getRecord(card.id)!.bestCpm }} 字/分
                   </span>
                 </div>
-                <Button size="sm" variant="outline" @click="startSpecialDrill(card.id)">
-                  开始专项
-                  <ArrowRight class="ml-1 size-3.5" />
-                </Button>
+                <div class="flex gap-1.5 items-center">
+                  <Button size="sm" variant="ghost" class="text-xs px-2 h-8" @click="openPoolDialog(card.id)">
+                    字表
+                  </Button>
+                  <Button size="sm" variant="outline" @click="startSpecialDrill(card.id)">
+                    开始专项
+                    <ArrowRight class="ml-1 size-3.5" />
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -512,19 +683,27 @@ onMounted(async () => {
                 </CardDescription>
               </CardHeader>
               <CardContent class="flex flex-wrap gap-2 items-center justify-between">
-                <div class="text-xs text-muted-foreground font-mono flex flex-col gap-0.5">
-                  <span>词池 {{ card.poolSize.toLocaleString() }}</span>
+                <div class="text-xs text-muted-foreground flex flex-col gap-0.5 tabular-nums">
+                  <span v-if="presetMasteryStats(card.id)">
+                    已会 {{ presetMasteryStats(card.id)!.mastered }}/{{ presetMasteryStats(card.id)!.total }}（剩 {{ presetMasteryStats(card.id)!.remaining }}）
+                  </span>
+                  <span v-else class="font-mono">词池 {{ card.poolSize.toLocaleString() }}</span>
                   <span
                     v-if="drillProgress.getRecord(card.id)"
-                    class="text-[11px] font-sans tabular-nums"
+                    class="text-[11px]"
                   >
                     已练 {{ drillProgress.getRecord(card.id)!.runs }} 次 · 最高 {{ drillProgress.getRecord(card.id)!.bestCpm }} 字/分
                   </span>
                 </div>
-                <Button size="sm" variant="outline" @click="startSpecialDrill(card.id)">
-                  开始检验
-                  <ArrowRight class="ml-1 size-3.5" />
-                </Button>
+                <div class="flex gap-1.5 items-center">
+                  <Button size="sm" variant="ghost" class="text-xs px-2 h-8" @click="openPoolDialog(card.id)">
+                    字表
+                  </Button>
+                  <Button size="sm" variant="outline" @click="startSpecialDrill(card.id)">
+                    开始检验
+                    <ArrowRight class="ml-1 size-3.5" />
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -644,5 +823,14 @@ onMounted(async () => {
         </section>
       </template>
     </template>
+
+    <TigerPoolMasteryDialog
+      v-if="data"
+      :open="poolDialogState.open"
+      :title="poolDialogState.title"
+      :pool="poolDialogState.pool"
+      :index="data.index"
+      @update:open="onPoolDialogOpenChange"
+    />
   </div>
 </template>

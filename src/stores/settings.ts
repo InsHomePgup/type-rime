@@ -11,6 +11,9 @@ export interface UserSettings {
   zenMode: boolean
   charCount: number
   presetId: string
+  skipMasteredChars: boolean
+  tigerStreakToMaster: 1 | 2 | 3
+  tigerFastThresholdMs: number
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -23,6 +26,9 @@ export const DEFAULT_SETTINGS: UserSettings = {
   zenMode: false,
   charCount: 50,
   presetId: 'tiger-front-1',
+  skipMasteredChars: true,
+  tigerStreakToMaster: 2,
+  tigerFastThresholdMs: 1500,
 }
 
 export const useSettingsStore = defineStore('settings', () => {

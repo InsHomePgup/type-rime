@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import type { DictionaryIndex } from '@/engine/dictionary'
 import type { PresetOption } from '@/engine/scheme'
+import type { TigerRunMasteryDelta } from '@/engine/tiger-mastery'
 import type { ArticleItem, SchemeId } from '@/engine/types'
 import type { HintMode, TypingSession, TypingSnapshot } from '@/engine/typing-session'
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
   Eye,
+  ListChecks,
   RefreshCw,
   RotateCcw,
   Volume2,
   VolumeX,
 } from '@lucide/vue'
+import TigerPoolMasteryDialog from '@/components/TigerPoolMasteryDialog.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -29,6 +33,7 @@ import {
   buildDrillText,
   getNextTigerChunkPresetId,
   getPresetOptions,
+  getTigerPresetPool,
   getTigerPresetPoolSize,
   SCHEME_META,
 } from '@/engine/scheme'
@@ -36,6 +41,7 @@ import { SCHEME_IDS } from '@/engine/types'
 import { createTypingSession } from '@/engine/typing-session'
 import { playCommitSound, playErrorSound, playKeyClick } from '@/lib/sound'
 import { useDrillProgressStore } from '@/stores/drill-progress'
+import { useTigerMasteryStore } from '@/stores/tiger-mastery'
 
 const props = defineProps<{
   index: DictionaryIndex
@@ -45,6 +51,7 @@ const props = defineProps<{
 const settings = useSettingsStore()
 const articlesStore = useArticlesStore()
 const drillProgress = useDrillProgressStore()
+const tigerMastery = useTigerMasteryStore()
 
 const HINT_OPTIONS: Array<{ id: HintMode, label: string }> = [
   { id: 'full', label: '全显' },
@@ -62,6 +69,7 @@ const currentText = ref('')
 const isArticleMode = ref(false)
 const activePresetId = ref<string | null>(null)
 const hasRecordedCurrentRun = ref(false)
+const hasRecordedMasteryCurrentRun = ref(false)
 const lastRunBadge = ref<{
   runs: number
   bestCpm: number
@@ -69,6 +77,17 @@ const lastRunBadge = ref<{
   isNewBestCpm: boolean
   mastered: boolean
 } | null>(null)
+const lastRunMasteryDelta = ref<TigerRunMasteryDelta | null>(null)
+const drillMasteryMeta = ref<{
+  totalPoolSize: number
+  remainingCount: number
+  masteredCount: number
+  allMastered: boolean
+} | null>(null)
+const forceIncludeMasteredOnce = ref(false)
+const poolDialogOpen = ref(false)
+const poolDialogDirty = ref(false)
+const markedMasteredFlashChar = ref<string | null>(null)
 const inputValue = ref('')
 const isComposing = ref(false)
 const compositionText = ref('')
@@ -80,6 +99,33 @@ const activeCharRef = ref<HTMLElement | null>(null)
 
 let hesitateTimer: ReturnType<typeof setTimeout> | null = null
 let tickTimer: ReturnType<typeof setInterval> | null = null
+let markedFlashTimer: ReturnType<typeof setTimeout> | null = null
+
+const tigerValidCharSet = computed(() => new Set(props.index.tigerByChar.keys()))
+
+const activePoolInfo = computed(() => {
+  if (settings.state.scheme !== 'tiger' || isArticleMode.value)
+    return null
+  const id = activePresetId.value ?? settings.state.presetId
+  if (!id || id.startsWith('article:'))
+    return null
+  return getTigerPresetPool(id, props.index, tigerMastery.records, tigerMastery.rules)
+})
+
+const activePoolStats = computed(() => {
+  if (!activePoolInfo.value)
+    return null
+  return tigerMastery.getPoolStats(activePoolInfo.value.pool)
+})
+
+const isPoolCompleteAndSkipped = computed(() => {
+  return Boolean(
+    settings.state.scheme === 'tiger'
+    && !isArticleMode.value
+    && drillMasteryMeta.value?.allMastered
+    && !snapshot.value,
+  )
+})
 
 const allArticles = computed(() => [
   ...articlesStore.customArticles,
@@ -227,7 +273,10 @@ function startSession(
   isArticleMode.value = isArticle
   activePresetId.value = presetId
   hasRecordedCurrentRun.value = false
+  hasRecordedMasteryCurrentRun.value = false
   lastRunBadge.value = null
+  lastRunMasteryDelta.value = null
+  markedMasteredFlashChar.value = null
   inputValue.value = ''
   compositionText.value = ''
   isComposing.value = false
@@ -243,10 +292,29 @@ function startSession(
 
 function recordFinishedRunIfNeeded(): void {
   const snap = snapshot.value
-  const presetId = activePresetId.value
-  if (!snap || !presetId || hasRecordedCurrentRun.value)
+  if (!snap || snap.completedCount === 0)
     return
-  if (snap.completedCount === 0)
+
+  if (settings.state.scheme === 'tiger' && !hasRecordedMasteryCurrentRun.value) {
+    hasRecordedMasteryCurrentRun.value = true
+    lastRunMasteryDelta.value = tigerMastery.recordSession(
+      snap.records,
+      settings.state.hintMode,
+      tigerValidCharSet.value,
+    )
+    if (activePoolInfo.value) {
+      const stats = tigerMastery.getPoolStats(activePoolInfo.value.pool)
+      drillMasteryMeta.value = {
+        totalPoolSize: stats.total,
+        remainingCount: stats.remaining,
+        masteredCount: stats.mastered,
+        allMastered: stats.remaining === 0,
+      }
+    }
+  }
+
+  const presetId = activePresetId.value
+  if (!presetId || hasRecordedCurrentRun.value)
     return
   if (snap.completedCount < 10 && snap.completedCount < snap.totalTypableCount)
     return
@@ -272,20 +340,103 @@ function recordFinishedRunIfNeeded(): void {
   }
 }
 
-function loadNewDrill(): void {
+function loadNewDrill(overrideIncludeMastered = false): void {
   const validPreset = presetOptions.value.some(opt => opt.id === settings.state.presetId)
   if (!validPreset) {
     const fallback = presetOptions.value[0]?.id ?? 'article:freq-01'
     settings.state.presetId = fallback
   }
+  const effectiveIncludeMastered = overrideIncludeMastered || forceIncludeMasteredOnce.value
   const drill = buildDrillText(
     settings.state.scheme,
     settings.state.presetId,
     settings.state.charCount,
     props.index,
     allArticles.value,
+    settings.state.scheme === 'tiger'
+      ? {
+          masteryMap: tigerMastery.records,
+          skipMastered: settings.state.skipMasteredChars && !effectiveIncludeMastered,
+          masteryRules: tigerMastery.rules,
+        }
+      : undefined,
   )
+
+  if (drill.totalPoolSize !== undefined) {
+    drillMasteryMeta.value = {
+      totalPoolSize: drill.totalPoolSize,
+      remainingCount: drill.remainingCount ?? 0,
+      masteredCount: drill.masteredCount ?? 0,
+      allMastered: Boolean(drill.allMastered),
+    }
+  }
+  else {
+    drillMasteryMeta.value = null
+  }
+
+  if (settings.state.scheme === 'tiger' && !drill.isArticle && drill.allMastered && settings.state.skipMasteredChars && !effectiveIncludeMastered) {
+    clearHesitateTimer()
+    sessionRef.value = null
+    snapshot.value = null
+    currentText.value = ''
+    currentTitle.value = drill.title
+    isArticleMode.value = false
+    activePresetId.value = settings.state.presetId
+    inputValue.value = ''
+    compositionText.value = ''
+    isComposing.value = false
+    lastRunBadge.value = null
+    lastRunMasteryDelta.value = null
+    return
+  }
+
   startSession(drill.text, drill.title, drill.isArticle, settings.state.presetId)
+}
+
+function toggleSkipMastered(): void {
+  settings.state.skipMasteredChars = !settings.state.skipMasteredChars
+  forceIncludeMasteredOnce.value = false
+  loadNewDrill()
+}
+
+function reviewFullPoolOnce(): void {
+  forceIncludeMasteredOnce.value = true
+  loadNewDrill(true)
+}
+
+function openPoolMasteryDialog(): void {
+  if (!activePoolInfo.value)
+    return
+  poolDialogDirty.value = false
+  poolDialogOpen.value = true
+}
+
+function onPoolDialogChanged(): void {
+  poolDialogDirty.value = true
+}
+
+function onPoolDialogOpenChange(open: boolean): void {
+  poolDialogOpen.value = open
+  if (!open && poolDialogDirty.value) {
+    poolDialogDirty.value = false
+    if (!isActivelyTyping.value && settings.state.scheme === 'tiger' && !isArticleMode.value) {
+      loadNewDrill()
+    }
+  }
+}
+
+function markCurrentCharMastered(): void {
+  const ch = snapshot.value?.targetChar
+  if (!ch || settings.state.scheme !== 'tiger')
+    return
+  tigerMastery.setManualState(ch, 'mastered')
+  markedMasteredFlashChar.value = ch
+  if (markedFlashTimer !== null)
+    clearTimeout(markedFlashTimer)
+  markedFlashTimer = setTimeout(() => {
+    markedMasteredFlashChar.value = null
+  }, 1500)
+  focusInput()
 }
 
 function loadNextDrill(): void {
@@ -330,6 +481,7 @@ function practiceWeakChars(): void {
   for (let i = 0; i < targetLen; i++) {
     repeated.push(pool[i % pool.length]!)
   }
+  drillMasteryMeta.value = null
   startSession(repeated.join(''), '本轮错慢字强化', false, null)
 }
 
@@ -446,6 +598,8 @@ function onInput(e: Event): void {
 }
 
 function onGlobalKeydown(e: KeyboardEvent): void {
+  if (poolDialogOpen.value)
+    return
   if (e.key === 'F4') {
     e.preventDefault()
     restartCurrent()
@@ -456,13 +610,26 @@ function onGlobalKeydown(e: KeyboardEvent): void {
     loadNextDrill()
     return
   }
-  if (snapshot.value?.isFinished && e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    e.preventDefault()
-    loadNextDrill()
+  if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (isPoolCompleteAndSkipped.value) {
+      e.preventDefault()
+      if (nextTigerChunk.value)
+        goToNextTigerChunk()
+      else if (drillMasteryMeta.value && drillMasteryMeta.value.totalPoolSize > 0)
+        reviewFullPoolOnce()
+      return
+    }
+    if (snapshot.value?.isFinished) {
+      e.preventDefault()
+      loadNextDrill()
+    }
   }
 }
 
-watch(() => settings.state.presetId, () => loadNewDrill())
+watch(() => settings.state.presetId, () => {
+  forceIncludeMasteredOnce.value = false
+  loadNewDrill()
+})
 watch(() => settings.state.charCount, () => {
   if (!isArticleMode.value)
     loadNewDrill()
@@ -482,6 +649,8 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
   clearHesitateTimer()
+  if (markedFlashTimer !== null)
+    clearTimeout(markedFlashTimer)
   if (tickTimer !== null)
     clearInterval(tickTimer)
 })
@@ -569,6 +738,17 @@ onUnmounted(() => {
         </div>
 
         <Button
+          v-if="settings.state.scheme === 'tiger' && !isArticleMode"
+          :variant="settings.state.skipMasteredChars ? 'secondary' : 'outline'"
+          size="sm"
+          class="text-xs h-8"
+          title="开启后自动跳过已掌握的熟字，优先练薄弱字与未练字"
+          @click="toggleSkipMastered"
+        >
+          {{ settings.state.skipMasteredChars ? '跳过熟字' : '包含熟字' }}
+        </Button>
+
+        <Button
           :variant="settings.state.skipPunctuation ? 'secondary' : 'outline'"
           size="sm"
           class="text-xs h-8"
@@ -649,9 +829,23 @@ onUnmounted(() => {
         </span>
       </div>
 
-      <Badge variant="secondary" class="text-xs">
-        {{ currentTitle }}
-      </Badge>
+      <div class="flex flex-wrap gap-2 items-center">
+        <button
+          v-if="settings.state.scheme === 'tiger' && !isArticleMode && activePoolStats && activePoolStats.total > 0"
+          type="button"
+          class="text-xs text-muted-foreground px-2.5 py-1 border rounded-full bg-background flex gap-1.5 transition-colors items-center tabular-nums hover:text-foreground hover:border-primary/50"
+          title="点击查看并管理本池熟字"
+          @click="openPoolMasteryDialog"
+        >
+          <ListChecks class="text-primary size-3.5" />
+          <span>已会 {{ activePoolStats.mastered }}/{{ activePoolStats.total }}</span>
+          <span class="text-muted-foreground/70">· 剩 {{ activePoolStats.remaining }}</span>
+        </button>
+
+        <Badge variant="secondary" class="text-xs">
+          {{ currentTitle }}
+        </Badge>
+      </div>
     </div>
 
     <!-- Thin progress line -->
@@ -662,9 +856,66 @@ onUnmounted(() => {
       />
     </div>
 
+    <!-- Empty / All-Mastered State Card -->
+    <Card v-if="isPoolCompleteAndSkipped" class="border shadow-sm">
+      <CardContent class="px-6 py-12 text-center flex flex-col gap-4 items-center">
+        <div class="text-emerald-600 rounded-full bg-emerald-500/12 flex size-12 items-center justify-center dark:text-emerald-400">
+          <CheckCircle2 class="size-6" />
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <h3 class="text-lg font-semibold">
+            <template v-if="activePresetId === 'tiger-weak' && (drillMasteryMeta?.totalPoolSize ?? 0) === 0">
+              目前没有累计薄弱生字
+            </template>
+            <template v-else>
+              「{{ currentTitle }}」已全部掌握
+            </template>
+          </h3>
+          <p class="text-sm text-muted-foreground max-w-md">
+            <template v-if="activePresetId === 'tiger-weak' && (drillMasteryMeta?.totalPoolSize ?? 0) === 0">
+              太棒了！你在练习中出错或思考超阈值的字会自动收录到这里。
+            </template>
+            <template v-else>
+              本池 {{ drillMasteryMeta?.totalPoolSize ?? 0 }} 个字已全部标熟，已为你自动跳过。你可以直接进入下一包，或选择全量复习巩固。
+            </template>
+          </p>
+        </div>
+        <div class="mt-2 flex flex-wrap gap-3 items-center justify-center">
+          <Button
+            v-if="nextTigerChunk"
+            @click="goToNextTigerChunk"
+          >
+            进入下一包：{{ nextTigerChunk.label }}
+            <ArrowRight class="ml-1 size-3.5" />
+          </Button>
+          <Button
+            v-if="activePresetId === 'tiger-weak' && (drillMasteryMeta?.totalPoolSize ?? 0) === 0"
+            @click="settings.state.presetId = 'tiger-front-1'"
+          >
+            前往前 500 第 1 组
+            <ArrowRight class="ml-1 size-3.5" />
+          </Button>
+          <Button
+            v-if="(drillMasteryMeta?.totalPoolSize ?? 0) > 0"
+            :variant="nextTigerChunk ? 'outline' : 'default'"
+            @click="reviewFullPoolOnce"
+          >
+            全量复习本组（含熟字）
+          </Button>
+          <Button
+            v-if="activePoolInfo && activePoolInfo.pool.length > 0"
+            variant="outline"
+            @click="openPoolMasteryDialog"
+          >
+            管理本池熟字
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+
     <!-- Main Follow-Typing Card -->
     <Card
-      v-if="snapshot"
+      v-else-if="snapshot"
       class="border shadow-sm transition-colors overflow-hidden"
       :class="errorFlash ? 'border-destructive/70 bg-destructive/5' : ''"
       @click="focusInput"
@@ -675,6 +926,28 @@ onUnmounted(() => {
           <template v-if="snapshot.targetHint && !snapshot.isFinished">
             <span class="text-lg leading-none font-semibold px-2 py-1 border rounded-md bg-background">
               {{ snapshot.targetChar }}
+            </span>
+
+            <Button
+              v-if="settings.state.scheme === 'tiger' && snapshot.targetChar"
+              variant="ghost"
+              size="sm"
+              class="text-xs px-2 h-7"
+              :class="markedMasteredFlashChar === snapshot.targetChar || tigerMastery.isMastered(snapshot.targetChar)
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-muted-foreground hover:text-foreground'"
+              title="手动标熟该字，后续轮次自动跳过"
+              @click.stop="markCurrentCharMastered"
+            >
+              <Check class="mr-0.5 size-3.5" />
+              {{ markedMasteredFlashChar === snapshot.targetChar ? '已标熟' : (tigerMastery.isMastered(snapshot.targetChar) ? '熟字' : '标熟') }}
+            </Button>
+
+            <span
+              v-if="settings.state.scheme === 'tiger' && settings.state.hintMode === 'full' && settings.state.skipMasteredChars"
+              class="text-[11px] text-amber-600/90 dark:text-amber-400/90"
+            >
+              全显模式不自动标熟
             </span>
 
             <template v-if="showHintBody">
@@ -895,12 +1168,56 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <div
+            v-if="settings.state.scheme === 'tiger' && lastRunMasteryDelta"
+            class="px-4 py-3 border rounded-xl bg-emerald-500/[0.04] flex flex-wrap gap-3 items-center justify-between"
+          >
+            <div class="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 items-center tabular-nums">
+              <span v-if="lastRunMasteryDelta.newlyMastered.length > 0" class="text-emerald-700 font-medium dark:text-emerald-400">
+                新标熟 +{{ lastRunMasteryDelta.newlyMastered.length }} 字
+                <span class="text-muted-foreground font-normal">（{{ lastRunMasteryDelta.newlyMastered.slice(0, 8).join(' ') }}{{ lastRunMasteryDelta.newlyMastered.length > 8 ? '…' : '' }}）</span>
+              </span>
+              <span v-else-if="lastRunMasteryDelta.skippedAutoMasterBecauseFullHint" class="text-amber-600 dark:text-amber-400">
+                全显模式下不自动标熟，切换「卡顿浮现」或「盲打」可自动剔除熟字
+              </span>
+              <span v-else>
+                本轮暂无新标熟单字
+              </span>
+              <span v-if="lastRunMasteryDelta.demoted.length > 0" class="text-rose-600 dark:text-rose-400">
+                回炉复习 {{ lastRunMasteryDelta.demoted.length }} 字
+              </span>
+              <span v-if="activePoolStats && activePoolStats.total > 0">
+                本池剩余未会 <strong class="text-foreground">{{ activePoolStats.remaining }}</strong> / {{ activePoolStats.total }} 字
+              </span>
+            </div>
+
+            <Button
+              v-if="activePoolInfo && activePoolInfo.pool.length > 0"
+              size="sm"
+              variant="ghost"
+              class="text-xs h-7"
+              @click="openPoolMasteryDialog"
+            >
+              管理本池字表
+            </Button>
+          </div>
+
           <div class="flex flex-wrap gap-3 items-center">
-            <Button @click="loadNextDrill">
+            <Button
+              v-if="nextTigerChunk && activePoolStats && activePoolStats.remaining === 0"
+              @click="goToNextTigerChunk"
+            >
+              进入下一包：{{ nextTigerChunk.label }}
+              <ArrowRight class="ml-1 size-3.5" />
+            </Button>
+            <Button
+              :variant="nextTigerChunk && activePoolStats && activePoolStats.remaining === 0 ? 'outline' : 'default'"
+              @click="loadNextDrill"
+            >
               {{ isArticleMode ? '下一篇文章 (Enter)' : '再来一组 (Enter)' }}
             </Button>
             <Button
-              v-if="nextTigerChunk"
+              v-if="nextTigerChunk && !(activePoolStats && activePoolStats.remaining === 0)"
               variant="secondary"
               @click="goToNextTigerChunk"
             >
@@ -955,5 +1272,15 @@ onUnmounted(() => {
         </Button>
       </div>
     </Card>
+
+    <TigerPoolMasteryDialog
+      v-if="activePoolInfo"
+      :open="poolDialogOpen"
+      :title="activePoolInfo.title"
+      :pool="activePoolInfo.pool"
+      :index="index"
+      @update:open="onPoolDialogOpenChange"
+      @changed="onPoolDialogChanged"
+    />
   </div>
 </template>

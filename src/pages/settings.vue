@@ -9,8 +9,25 @@ import { Switch } from '@/components/ui/switch'
 import { SCHEME_META } from '@/engine/scheme'
 import { SCHEME_IDS } from '@/engine/types'
 import { playKeyClick } from '@/lib/sound'
+import { useTigerMasteryStore } from '@/stores/tiger-mastery'
 
 const settings = useSettingsStore()
+const tigerMastery = useTigerMasteryStore()
+
+const STREAK_OPTIONS: Array<{ value: 1 | 2 | 3, label: string }> = [
+  { value: 1, label: '1 次即标熟' },
+  { value: 2, label: '连顺 2 次（推荐）' },
+  { value: 3, label: '连顺 3 次' },
+]
+
+const FAST_THRESHOLD_OPTIONS = [1000, 1500, 2000] as const
+
+const confirmingClearMastery = ref(false)
+
+function clearTigerMasteryConfirmed(): void {
+  tigerMastery.clearAll()
+  confirmingClearMastery.value = false
+}
 
 const HINT_MODES: Array<{ id: HintMode, label: string }> = [
   { id: 'full', label: '全显' },
@@ -117,6 +134,102 @@ function testSound(): void {
             </p>
           </div>
           <Switch id="skip-punct" v-model="settings.state.skipPunctuation" />
+        </div>
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader>
+        <CardTitle>虎码熟字过滤与判定</CardTitle>
+        <CardDescription>跨轮次、跨专项共享逐字掌握状态，避免反复练习已经会的字。</CardDescription>
+      </CardHeader>
+      <CardContent class="flex flex-col gap-5">
+        <div class="flex gap-4 items-center justify-between">
+          <div class="flex flex-col gap-1">
+            <Label for="skip-mastered">跳过已会熟字</Label>
+            <p class="text-xs text-muted-foreground">
+              开启后优先抽取薄弱字、未练字与巩固中单字，自动跳过已掌握字。
+            </p>
+          </div>
+          <Switch id="skip-mastered" v-model="settings.state.skipMasteredChars" />
+        </div>
+
+        <Separator />
+
+        <div class="flex flex-col gap-2">
+          <Label>自动标熟连顺次数</Label>
+          <p class="text-xs text-muted-foreground">
+            无错、未看提示且在顺手阈值内连续打对指定次数后，自动标记为已会（全显提示模式不计入）。
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <Button
+              v-for="item in STREAK_OPTIONS"
+              :key="item.value"
+              :variant="settings.state.tigerStreakToMaster === item.value ? 'default' : 'outline'"
+              size="sm"
+              @click="settings.state.tigerStreakToMaster = item.value"
+            >
+              {{ item.label }}
+            </Button>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <Label>顺手耗时阈值</Label>
+          <p class="text-xs text-muted-foreground">
+            单字耗时超过此阈值记为慢字/薄弱字（超过 10s 视为中断离开，不影响连顺计数）。
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <Button
+              v-for="ms in FAST_THRESHOLD_OPTIONS"
+              :key="ms"
+              :variant="settings.state.tigerFastThresholdMs === ms ? 'default' : 'outline'"
+              size="sm"
+              @click="settings.state.tigerFastThresholdMs = ms"
+            >
+              {{ (ms / 1000).toFixed(1) }}s
+            </Button>
+          </div>
+        </div>
+
+        <Separator />
+
+        <div class="flex flex-wrap gap-3 items-center justify-between">
+          <div class="text-xs text-muted-foreground flex flex-wrap gap-3 items-center tabular-nums">
+            <span>已会 <strong class="text-emerald-600 dark:text-emerald-400">{{ tigerMastery.summary.mastered }}</strong></span>
+            <span>巩固中 <strong class="text-amber-600 dark:text-amber-400">{{ tigerMastery.summary.learning }}</strong></span>
+            <span>薄弱 <strong class="text-rose-600 dark:text-rose-400">{{ tigerMastery.summary.weak }}</strong></span>
+          </div>
+
+          <div v-if="tigerMastery.summary.tracked > 0" class="flex gap-2 items-center">
+            <template v-if="confirmingClearMastery">
+              <Button
+                variant="destructive"
+                size="sm"
+                class="text-xs h-8"
+                @click="clearTigerMasteryConfirmed"
+              >
+                确认清空
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="text-xs text-muted-foreground h-8"
+                @click="confirmingClearMastery = false"
+              >
+                取消
+              </Button>
+            </template>
+            <Button
+              v-else
+              variant="outline"
+              size="sm"
+              class="text-xs text-destructive h-8"
+              @click="confirmingClearMastery = true"
+            >
+              清空虎码熟字记录
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>

@@ -1,5 +1,12 @@
 import type { DictionaryIndex } from './dictionary.ts'
+import type { TigerMasteryMap, TigerMasteryRules } from './tiger-mastery.ts'
 import type { ArticleItem, SchemeId } from './types.ts'
+import {
+  DEFAULT_TIGER_MASTERY_RULES,
+  getTigerCharStatus,
+  isTigerCharMastered,
+  selectAdaptiveTigerPool,
+} from './tiger-mastery.ts'
 import { splitTigerCodeHint } from './tiger.ts'
 import { pinyinToZiranma } from './ziranma.ts'
 
@@ -370,6 +377,18 @@ function shuffleArray<T>(items: readonly T[]): T[] {
   return arr
 }
 
+function dedupeStrings(items: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of items) {
+    if (seen.has(item))
+      continue
+    seen.add(item)
+    result.push(item)
+  }
+  return result
+}
+
 function getTigerCollisionGroups(index: DictionaryIndex): string[][] {
   const groups: string[][] = []
   for (const [code, chars] of index.charsByTigerCode.entries()) {
@@ -379,6 +398,29 @@ function getTigerCollisionGroups(index: DictionaryIndex): string[][] {
       groups.push(chars)
   }
   return groups
+}
+
+function getTigerWeakPool(
+  index: DictionaryIndex,
+  masteryMap?: TigerMasteryMap,
+  rules: TigerMasteryRules = DEFAULT_TIGER_MASTERY_RULES,
+): string[] {
+  if (!masteryMap)
+    return []
+  const items: Array<{ char: string, weakCount: number, avgMs: number, weight: number }> = []
+  for (const [char, , weight] of index.tigerEntries) {
+    const rec = masteryMap[char]
+    if (getTigerCharStatus(rec, rules) !== 'weak')
+      continue
+    items.push({
+      char,
+      weakCount: rec?.weakCount ?? 0,
+      avgMs: rec?.avgMs ?? 0,
+      weight,
+    })
+  }
+  items.sort((a, b) => b.weakCount - a.weakCount || b.avgMs - a.avgMs || b.weight - a.weight)
+  return items.map(item => item.char)
 }
 
 function getTigerSpecialPool(
@@ -420,6 +462,77 @@ function getTigerSpecialPool(
       .map(item => item[0])
     return { title: '虎码容错多码字专项', pool }
   }
+  return null
+}
+
+export function getTigerPresetPool(
+  presetId: string,
+  index: DictionaryIndex,
+  masteryMap?: TigerMasteryMap,
+  rules: TigerMasteryRules = DEFAULT_TIGER_MASTERY_RULES,
+): { title: string, pool: string[] } | null {
+  const chunk = TIGER_CHUNK_MAP.get(presetId)
+  if (chunk) {
+    return {
+      title: chunk.label,
+      pool: dedupeStrings(index.tigerEntries.slice(chunk.start, chunk.end).map(item => item[0])),
+    }
+  }
+
+  const stage = TIGER_STAGE_MAP.get(presetId)
+  if (stage) {
+    return {
+      title: `${stage.title} 合练 (${stage.rangeLabel})`,
+      pool: dedupeStrings(index.tigerEntries.slice(stage.start, stage.end).map(item => item[0])),
+    }
+  }
+
+  if (presetId === 'tiger-weak') {
+    return {
+      title: '虎码累计薄弱生字',
+      pool: getTigerWeakPool(index, masteryMap, rules),
+    }
+  }
+
+  if (presetId === 'tiger-collision') {
+    const chars: string[] = []
+    for (const group of getTigerCollisionGroups(index)) {
+      chars.push(...group.slice(0, 3))
+    }
+    return {
+      title: '虎码常用重码选重',
+      pool: dedupeStrings(chars),
+    }
+  }
+
+  const special = getTigerSpecialPool(presetId, index)
+  if (special) {
+    return {
+      title: special.title,
+      pool: dedupeStrings(special.pool),
+    }
+  }
+
+  const entries = index.tigerEntries
+  const sizeMap: Record<string, number> = {
+    'freq-100': 100,
+    'freq-500': 500,
+    'freq-1500': 1500,
+    'freq-3000': 3000,
+    'freq-all': entries.length,
+  }
+  if (presetId in sizeMap) {
+    const poolSize = Math.min(sizeMap[presetId]!, entries.length)
+    return {
+      title: presetId === 'freq-all'
+        ? '全部常用字库'
+        : (presetId === 'freq-1500'
+            ? '前 1500 综合'
+            : `高频前 ${poolSize} 字`),
+      pool: dedupeStrings(entries.slice(0, poolSize).map(item => item[0])),
+    }
+  }
+
   return null
 }
 
@@ -502,6 +615,12 @@ export function getPresetOptions(scheme: SchemeId, articles: ArticleItem[]): Pre
 
   return [
     ...stageOptions,
+    {
+      id: 'tiger-weak',
+      label: '虎码 · 累计薄弱生字',
+      isArticle: false,
+      group: '简码与痛点专项',
+    },
     {
       id: 'tiger-one',
       label: '虎码 · 一简 26 字',
@@ -659,13 +778,31 @@ export function getSpecialDrillCatalog(
   ]
 }
 
+export interface BuildDrillOptions {
+  masteryMap?: TigerMasteryMap
+  skipMastered?: boolean
+  masteryRules?: TigerMasteryRules
+  rng?: () => number
+}
+
+export interface BuiltDrill {
+  title: string
+  text: string
+  isArticle: boolean
+  totalPoolSize?: number
+  remainingCount?: number
+  masteredCount?: number
+  allMastered?: boolean
+}
+
 export function buildDrillText(
   scheme: SchemeId,
   presetId: string,
   count: number,
   index: DictionaryIndex,
   articles: ArticleItem[],
-): { title: string, text: string, isArticle: boolean } {
+  options?: BuildDrillOptions,
+): BuiltDrill {
   // 全拼与自然码双拼强制走文章跟打
   if (scheme !== 'tiger' || presetId.startsWith('article:')) {
     const id = presetId.startsWith('article:')
@@ -688,29 +825,51 @@ export function buildDrillText(
     }
   }
 
-  const chunk = TIGER_CHUNK_MAP.get(presetId)
-  if (chunk) {
-    const pool = index.tigerEntries.slice(chunk.start, chunk.end).map(item => item[0])
-    return {
-      title: chunk.label,
-      text: pickShuffledSequence(pool, Math.max(1, count)),
-      isArticle: false,
-    }
-  }
-
-  const stage = TIGER_STAGE_MAP.get(presetId)
-  if (stage) {
-    const pool = index.tigerEntries.slice(stage.start, stage.end).map(item => item[0])
-    return {
-      title: `${stage.title} 合练 (${stage.rangeLabel})`,
-      text: pickShuffledSequence(pool, Math.max(1, count)),
-      isArticle: false,
-    }
-  }
+  const masteryMap = options?.masteryMap
+  const skipMastered = Boolean(options?.skipMastered)
+  const rules = options?.masteryRules ?? DEFAULT_TIGER_MASTERY_RULES
+  const rng = options?.rng ?? Math.random
 
   // 虎码重码组：交叉编排同码字，重点强化 ; / ' 选重
   if (presetId === 'tiger-collision') {
-    const groups = shuffleArray(getTigerCollisionGroups(index))
+    const allGroups = getTigerCollisionGroups(index)
+    const activeGroups = masteryMap && skipMastered
+      ? allGroups.filter(group => group.slice(0, 3).some(ch => !isTigerCharMastered(masteryMap[ch], rules)))
+      : allGroups
+
+    const allChars = dedupeStrings(allGroups.flatMap(g => g.slice(0, 3)))
+    const masteredCount = masteryMap
+      ? allChars.filter(ch => isTigerCharMastered(masteryMap[ch], rules)).length
+      : undefined
+    const remainingCount = masteredCount !== undefined
+      ? allChars.length - masteredCount
+      : undefined
+
+    if (masteryMap && skipMastered && activeGroups.length === 0) {
+      return {
+        title: '虎码常用重码选重',
+        text: '',
+        isArticle: false,
+        totalPoolSize: allChars.length,
+        remainingCount: 0,
+        masteredCount: allChars.length,
+        allMastered: true,
+      }
+    }
+
+    const groups = masteryMap
+      ? (() => {
+          const arr = [...activeGroups]
+          for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(rng() * (i + 1))
+            const tmp = arr[i]!
+            arr[i] = arr[j]!
+            arr[j] = tmp
+          }
+          return arr
+        })()
+      : shuffleArray(activeGroups)
+
     const picked: string[] = []
     for (const group of groups) {
       if (picked.length >= count)
@@ -724,50 +883,83 @@ export function buildDrillText(
         picked.push(group[2]!)
       }
     }
+
     return {
       title: '虎码常用重码选重',
       text: picked.slice(0, count).join(''),
       isArticle: false,
+      ...(masteryMap
+        ? {
+            totalPoolSize: allChars.length,
+            remainingCount,
+            masteredCount,
+            allMastered: remainingCount === 0,
+          }
+        : {}),
     }
   }
 
-  if (presetId === 'tiger-one') {
-    const pool = index.tigerOneKeyChars.length > 0
-      ? index.tigerOneKeyChars
-      : ['的', '一', '是']
-    return {
-      title: '虎码一简 26 字',
-      text: pickShuffledSequence(pool, Math.max(1, count)),
-      isArticle: false,
+  const preset = getTigerPresetPool(presetId, index, masteryMap, rules)
+  if (preset) {
+    if (presetId === 'tiger-weak' && preset.pool.length === 0) {
+      return {
+        title: preset.title,
+        text: '',
+        isArticle: false,
+        totalPoolSize: 0,
+        remainingCount: 0,
+        masteredCount: 0,
+        allMastered: true,
+      }
     }
-  }
 
-  const special = getTigerSpecialPool(presetId, index)
-  if (special) {
+    if (masteryMap) {
+      const selected = selectAdaptiveTigerPool(preset.pool, count, masteryMap, {
+        skipMastered,
+        rules,
+        rng,
+      })
+      return {
+        title: preset.title,
+        text: selected.chars.join(''),
+        isArticle: false,
+        totalPoolSize: selected.stats.total,
+        remainingCount: selected.stats.remaining,
+        masteredCount: selected.stats.mastered,
+        allMastered: selected.allMastered,
+      }
+    }
+
     return {
-      title: special.title,
-      text: pickShuffledSequence(special.pool, Math.max(1, count)),
+      title: preset.title,
+      text: pickShuffledSequence(preset.pool, Math.max(1, count)),
       isArticle: false,
     }
   }
 
   const entries = index.tigerEntries
-  const sizeMap: Record<string, number> = {
-    'freq-100': 100,
-    'freq-500': 500,
-    'freq-1500': 1500,
-    'freq-3000': 3000,
-    'freq-all': entries.length,
-  }
-  const poolSize = sizeMap[presetId] ?? 100
+  const poolSize = 100
   const pool = entries.slice(0, poolSize).map(item => item[0])
 
+  if (masteryMap) {
+    const selected = selectAdaptiveTigerPool(pool, count, masteryMap, {
+      skipMastered,
+      rules,
+      rng,
+    })
+    return {
+      title: `高频前 ${poolSize} 字`,
+      text: selected.chars.join(''),
+      isArticle: false,
+      totalPoolSize: selected.stats.total,
+      remainingCount: selected.stats.remaining,
+      masteredCount: selected.stats.mastered,
+      allMastered: selected.allMastered,
+    }
+  }
+
   return {
-    title: presetId === 'freq-all'
-      ? '全部常用字库'
-      : (presetId === 'freq-1500'
-          ? '前 1500 综合'
-          : `高频前 ${poolSize} 字`),
+    title: `高频前 ${poolSize} 字`,
     text: pickShuffledSequence(pool, Math.max(1, count)),
     isArticle: false,
   }
