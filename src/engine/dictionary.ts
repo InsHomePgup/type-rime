@@ -5,6 +5,7 @@ import type {
   PinyinEntryTuple,
   TigerCoreFile,
   TigerEntryTuple,
+  TigerRadicalsFile,
 } from './types.ts'
 
 export interface PinyinRecord {
@@ -108,6 +109,7 @@ export function buildDictionaryIndex(
 }
 
 let cachedCorePromise: Promise<LoadedCoreData> | null = null
+let cachedRadicalsPromise: Promise<TigerRadicalsFile> | null = null
 const articleChunkCache = new Map<string, Promise<Record<string, string>>>()
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -153,4 +155,14 @@ export function loadCoreDictionary(): Promise<LoadedCoreData> {
     })
   }
   return cachedCorePromise
+}
+
+export function loadTigerRadicals(): Promise<TigerRadicalsFile> {
+  if (!cachedRadicalsPromise) {
+    cachedRadicalsPromise = fetchJson<TigerRadicalsFile>('/data/tiger-radicals.json').catch((err) => {
+      cachedRadicalsPromise = null
+      throw err
+    })
+  }
+  return cachedRadicalsPromise
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookOpen, Keyboard, Layers, SlidersHorizontal } from '@lucide/vue'
+import { BookOpen, Grid2x2, Keyboard, Layers, SlidersHorizontal } from '@lucide/vue'
 
 const route = useRoute()
 
@@ -8,6 +8,11 @@ const links = [
     to: '/',
     label: '练习台',
     icon: Keyboard,
+  },
+  {
+    to: '/radicals',
+    label: '字根',
+    icon: Grid2x2,
   },
   {
     to: '/drills',
@@ -93,7 +98,7 @@ function isActive(to: string): boolean {
       aria-label="移动端主导航"
       class="safe-bottom border-t border-border/80 bg-background/92 inset-x-0 bottom-0 fixed z-30 backdrop-blur-xl md:hidden"
     >
-      <div class="grid grid-cols-4 h-14">
+      <div class="grid grid-cols-5 h-14">
         <RouterLink
           v-for="link in links"
           :key="link.to"

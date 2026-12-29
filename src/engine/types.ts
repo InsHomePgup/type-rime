@@ -28,6 +28,45 @@ export interface TigerCoreFile {
   entries: TigerEntryTuple[]
 }
 
+export interface TigerRadicalExample {
+  char: string
+  code: string
+  roots: string
+  fullCode: string
+}
+
+export interface TigerRadicalVariant {
+  id: string
+  glyph: string
+  mainKey: string
+  subKey: string
+  code: string
+  parentId: string
+  parentGlyph: string
+  coreCount: number
+  examples: TigerRadicalExample[]
+}
+
+export interface TigerRadicalEntry {
+  id: string
+  glyph: string
+  mainKey: string
+  subKey: string
+  code: string
+  rank: number
+  coreCount: number
+  variants: TigerRadicalVariant[]
+  examples: TigerRadicalExample[]
+  note?: string
+}
+
+export interface TigerRadicalsFile {
+  version: string
+  mainCount: number
+  variantCount: number
+  entries: TigerRadicalEntry[]
+}
+
 export interface ArticleItem {
   id: string
   title: string
