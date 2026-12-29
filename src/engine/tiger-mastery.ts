@@ -123,7 +123,7 @@ export function mergeTigerCharRecords(
       initialStatusByChar.set(ch, getTigerCharStatus(prev, rules))
     }
 
-    const isErrorOrHint = rec.hadError || rec.usedHint
+    const isErrorOrHint = rec.hadError || rec.hadCorrection || rec.usedHint
     const isAfkPause = !isErrorOrHint && rec.totalMs > rules.afkThresholdMs
     const isSlow = !isErrorOrHint && !isAfkPause && rec.totalMs > rules.fastThresholdMs
     const isClean = !isErrorOrHint && !isAfkPause && !isSlow && !isFullCodeShown
@@ -144,7 +144,7 @@ export function mergeTigerCharRecords(
       next.cleanStreak = 0
       next.weakCount += 1
       weakInRunSet.add(ch)
-      if (rec.hadError && prev?.manualState === 'mastered') {
+      if ((rec.hadError || rec.hadCorrection) && prev?.manualState === 'mastered') {
         delete next.manualState
       }
     }

@@ -41,6 +41,7 @@ function makeCharRecord(overrides: Partial<CharRecord> & Pick<CharRecord, 'char'
     expectedCode: 'u',
     totalMs: 600,
     hadError: false,
+    hadCorrection: false,
     usedHint: false,
     ...overrides,
   }
@@ -286,5 +287,63 @@ describe('tiger per-char mastery engine', () => {
     const weakPool = getTigerPresetPool('tiger-weak', index, weakMap)?.pool ?? []
     expect(weakPool[0]).toBe('想')
     expect(weakPool[1]).toBe('好')
+  })
+
+  it('treats hadCorrection as weak: resets streak, demotes auto/manual mastered, and applies in full hint & AFK durations', () => {
+    // Auto-mastered char demoted by correction alone
+    let map: TigerMasteryMap = mergeTigerCharRecords(
+      {},
+      [
+        makeCharRecord({ char: '张', totalMs: 400 }),
+        makeCharRecord({ char: '张', totalMs: 420 }),
+      ],
+      { hintMode: 'hesitate', now: 1000 },
+    ).nextMap
+    expect(getTigerCharStatus(map['张'])).toBe('mastered')
+
+    const afterCorrection = mergeTigerCharRecords(
+      map,
+      [
+        makeCharRecord({ char: '张', hadCorrection: true, totalMs: 500 }),
+      ],
+      { hintMode: 'hesitate', now: 2000 },
+    )
+    map = afterCorrection.nextMap
+    expect(getTigerCharStatus(map['张'])).toBe('weak')
+    expect(map['张']?.cleanStreak).toBe(0)
+    expect(map['张']?.weakCount).toBe(1)
+    expect(afterCorrection.summary.demoted).toEqual(['张'])
+    expect(afterCorrection.summary.weakInRun).toEqual(['张'])
+
+    // Manual-mastered char demoted by correction
+    map = applyManualTigerMastery(map, ['好'], 'mastered', 3000)
+    expect(isTigerCharMastered(map['好'])).toBe(true)
+    const afterManualDemote = mergeTigerCharRecords(
+      map,
+      [
+        makeCharRecord({ char: '好', hadCorrection: true, totalMs: 400 }),
+      ],
+      { hintMode: 'blind', now: 4000 },
+    )
+    map = afterManualDemote.nextMap
+    expect(map['好']?.manualState).toBeUndefined()
+    expect(getTigerCharStatus(map['好'])).toBe('weak')
+    expect(afterManualDemote.summary.demoted).toEqual(['好'])
+
+    // Full hint mode and AFK duration still mark correction as weak
+    const fullAndAfk = mergeTigerCharRecords(
+      {},
+      [
+        makeCharRecord({
+          char: '想',
+          hadCorrection: true,
+          totalMs: DEFAULT_TIGER_MASTERY_RULES.afkThresholdMs + 5000,
+        }),
+      ],
+      { hintMode: 'full', now: 5000 },
+    )
+    expect(getTigerCharStatus(fullAndAfk.nextMap['想'])).toBe('weak')
+    expect(fullAndAfk.nextMap['想']?.weakCount).toBe(1)
+    expect(fullAndAfk.summary.weakInRun).toEqual(['想'])
   })
 })

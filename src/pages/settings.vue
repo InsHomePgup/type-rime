@@ -220,6 +220,9 @@ function testSound(): void {
         <CardTitle>形码（虎码）熟字判定</CardTitle>
       </CardHeader>
       <CardContent class="flex flex-col gap-5">
+        <p class="text-xs text-muted-foreground">
+          须一次打出最简码且无回改、无提示、耗时不超阈值才算顺手；凡出错、编码回改或多打全码均计为不熟。
+        </p>
         <div class="flex gap-4 items-center justify-between">
           <Label for="skip-mastered">跳过已会熟字</Label>
           <Switch id="skip-mastered" v-model="settings.state.skipMasteredChars" />

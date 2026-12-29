@@ -111,4 +111,275 @@ describe('native-IME follow-typing engine', () => {
     expect(snap.kps).toBeGreaterThan(0)
     expect(snap.weakChars.some(item => item.char === '好' && !item.hadError)).toBe(true)
   })
+
+  it('records in-composition Backspace without double counting (standard and Process key)', () => {
+    for (const bsEvent of [
+      {
+        key: 'Backspace',
+        meta: { code: 'Backspace', isComposing: true },
+      },
+      {
+        key: 'Process',
+        meta: { code: 'Backspace', isComposing: true },
+      },
+    ]) {
+      const session = createTypingSession('张好', index, {
+        mode: 'shape',
+        skipPunctuation: true,
+      })
+
+      session.recordCompositionStart(100)
+      session.recordKeydown('b', 100, { code: 'KeyB', isComposing: true })
+      session.recordCompositionUpdate('b', 105)
+      session.recordKeydown('p', 150, { code: 'KeyP', isComposing: true })
+      session.recordCompositionUpdate('bp', 155)
+      session.recordKeydown('c', 200, { code: 'KeyC', isComposing: true })
+      session.recordCompositionUpdate('bpc', 205)
+
+      session.recordKeydown(bsEvent.key, 260, bsEvent.meta)
+      session.recordCompositionUpdate('bp', 265)
+      session.recordKeydown(' ', 310, { code: 'Space', isComposing: true })
+      session.recordCompositionEnd('张', 315)
+      expect(session.updateTypedText('张', 320).event).toBe('progress')
+
+      session.recordCompositionStart(400)
+      session.recordKeydown('b', 400, { code: 'KeyB', isComposing: true })
+      session.recordCompositionUpdate('b', 405)
+      session.recordKeydown('h', 450, { code: 'KeyH', isComposing: true })
+      session.recordCompositionUpdate('bh', 455)
+      session.recordKeydown(' ', 500, { code: 'Space', isComposing: true })
+      session.recordCompositionEnd('好', 505)
+      expect(session.updateTypedText('张好', 510).event).toBe('finish')
+
+      const snap = session.getSnapshot(510)
+      expect(snap.backspaceCount).toBe(1)
+      expect(snap.records[0]?.hadError).toBe(false)
+      expect(snap.records[0]?.hadCorrection).toBe(true)
+      expect(snap.records[1]?.hadCorrection).toBe(false)
+      expect(snap.cells[0]?.hadCorrection).toBe(true)
+      expect(snap.cells[1]?.hadCorrection).toBe(false)
+      expect(snap.weakChars).toEqual(expect.arrayContaining([
+        expect.objectContaining({ char: '张', hadError: false, hadCorrection: true }),
+      ]))
+      expect(snap.accuracy).toBeLessThan(100)
+    }
+  })
+
+  it('detects mobile-style compositionUpdate shrink without Backspace keydown', () => {
+    const session = createTypingSession('张', index, {
+      mode: 'shape',
+      skipPunctuation: true,
+    })
+
+    session.recordCompositionStart(100)
+    session.recordCompositionUpdate('bpc', 150)
+    session.recordCompositionUpdate('bp', 250)
+    session.recordCompositionEnd('张', 300)
+    expect(session.updateTypedText('张', 310).event).toBe('finish')
+
+    const snap = session.getSnapshot(310)
+    expect(snap.backspaceCount).toBe(1)
+    expect(snap.records[0]?.hadCorrection).toBe(true)
+    expect(snap.records[0]?.hadError).toBe(false)
+    expect(snap.weakChars.some(item => item.char === '张' && item.hadCorrection)).toBe(true)
+    expect(snap.accuracy).toBeLessThan(100)
+  })
+
+  it('detects aborted composition via Escape or empty compositionEnd', () => {
+    const session = createTypingSession('张好', index, {
+      mode: 'shape',
+      skipPunctuation: true,
+    })
+
+    // Abort first char via Escape + empty compositionupdate/compositionend
+    session.recordCompositionStart(100)
+    session.recordKeydown('b', 100, { code: 'KeyB', isComposing: true })
+    session.recordCompositionUpdate('b', 105)
+    session.recordKeydown('p', 140, { code: 'KeyP', isComposing: true })
+    session.recordCompositionUpdate('bp', 145)
+    session.recordKeydown('c', 180, { code: 'KeyC', isComposing: true })
+    session.recordCompositionUpdate('bpc', 185)
+    session.recordKeydown('Escape', 220, { code: 'Escape', isComposing: true })
+    session.recordCompositionUpdate('', 225)
+    session.recordCompositionEnd('', 230)
+
+    // Retype clean bp -> 张
+    session.recordCompositionStart(300)
+    session.recordKeydown('b', 300, { code: 'KeyB', isComposing: true })
+    session.recordCompositionUpdate('b', 305)
+    session.recordKeydown('p', 340, { code: 'KeyP', isComposing: true })
+    session.recordCompositionUpdate('bp', 345)
+    session.recordKeydown(' ', 380, { code: 'Space', isComposing: true })
+    session.recordCompositionEnd('张', 385)
+    expect(session.updateTypedText('张', 390).event).toBe('progress')
+
+    // Abort second char via empty compositionEnd (e.g., Space on empty code)
+    session.recordCompositionStart(450)
+    session.recordKeydown('x', 450, { code: 'KeyX', isComposing: true })
+    session.recordCompositionUpdate('x', 455)
+    session.recordCompositionEnd('', 500)
+
+    session.recordCompositionStart(560)
+    session.recordKeydown('b', 560, { code: 'KeyB', isComposing: true })
+    session.recordCompositionUpdate('b', 565)
+    session.recordKeydown('h', 600, { code: 'KeyH', isComposing: true })
+    session.recordCompositionUpdate('bh', 605)
+    session.recordKeydown(' ', 640, { code: 'Space', isComposing: true })
+    session.recordCompositionEnd('好', 645)
+    expect(session.updateTypedText('张好', 650).event).toBe('finish')
+
+    const snap = session.getSnapshot(650)
+    expect(snap.backspaceCount).toBe(1)
+    expect(snap.records[0]?.hadCorrection).toBe(true)
+    expect(snap.records[1]?.hadCorrection).toBe(true)
+  })
+
+  it('flags full code (bpc for 张) and reverse lookup (`vh for 张) as corrections in shape mode', () => {
+    const fullCodeSession = createTypingSession('张', index, {
+      mode: 'shape',
+      skipPunctuation: true,
+    })
+    fullCodeSession.recordCompositionStart(100)
+    fullCodeSession.recordKeydown('b', 100, { code: 'KeyB', isComposing: true })
+    fullCodeSession.recordCompositionUpdate('b', 105)
+    fullCodeSession.recordKeydown('p', 140, { code: 'KeyP', isComposing: true })
+    fullCodeSession.recordCompositionUpdate('bp', 145)
+    fullCodeSession.recordKeydown('c', 180, { code: 'KeyC', isComposing: true })
+    fullCodeSession.recordCompositionUpdate('bpc', 185)
+    fullCodeSession.recordKeydown(' ', 220, { code: 'Space', isComposing: true })
+    fullCodeSession.recordCompositionEnd('张', 225)
+    fullCodeSession.updateTypedText('张', 230)
+
+    const fullSnap = fullCodeSession.getSnapshot(230)
+    expect(fullSnap.records[0]?.hadCorrection).toBe(true)
+    expect(fullSnap.records[0]?.hadError).toBe(false)
+    expect(fullSnap.accuracy).toBeLessThan(100)
+    expect(fullSnap.weakChars[0]).toMatchObject({ char: '张', hadCorrection: true })
+
+    // Reverse lookup with backquote
+    const reverseSession = createTypingSession('张', index, {
+      mode: 'shape',
+      skipPunctuation: true,
+    })
+    reverseSession.recordCompositionStart(100)
+    reverseSession.recordKeydown('`', 100, { code: 'Backquote', isComposing: true })
+    reverseSession.recordCompositionUpdate('`', 105)
+    reverseSession.recordKeydown('v', 140, { code: 'KeyV', isComposing: true })
+    reverseSession.recordCompositionUpdate('`v', 145)
+    reverseSession.recordKeydown('h', 180, { code: 'KeyH', isComposing: true })
+    reverseSession.recordCompositionUpdate('`vh', 185)
+    reverseSession.recordKeydown(' ', 220, { code: 'Space', isComposing: true })
+    reverseSession.recordCompositionEnd('张', 225)
+    reverseSession.updateTypedText('张', 230)
+
+    const reverseSnap = reverseSession.getSnapshot(230)
+    expect(reverseSnap.records[0]?.hadCorrection).toBe(true)
+    expect(reverseSnap.accuracy).toBeLessThan(100)
+  })
+
+  it('avoids false positives on clean shortest code, multi-code tolerance, 4-code auto-commit, phrase commits, and adjacent backspace', () => {
+    // 1. Clean shortest code (张 -> bp)
+    const clean = createTypingSession('张', index, { mode: 'shape', skipPunctuation: true })
+    clean.recordCompositionStart(100)
+    clean.recordKeydown('b', 100, { code: 'KeyB', isComposing: true })
+    clean.recordCompositionUpdate('b', 105)
+    clean.recordKeydown('p', 140, { code: 'KeyP', isComposing: true })
+    clean.recordCompositionUpdate('bp', 145)
+    clean.recordKeydown(' ', 180, { code: 'Space', isComposing: true })
+    clean.recordCompositionEnd('张', 185)
+    clean.updateTypedText('张', 190)
+    expect(clean.getSnapshot(190).records[0]?.hadCorrection).toBe(false)
+    expect(clean.getSnapshot(190).accuracy).toBe(100)
+
+    // 2. Multi-code tolerance (燕 -> ladc)
+    const multi = createTypingSession('燕', index, { mode: 'shape', skipPunctuation: true })
+    multi.recordCompositionStart(100)
+    multi.recordKeydown('l', 100, { code: 'KeyL', isComposing: true })
+    multi.recordKeydown('a', 140, { code: 'KeyA', isComposing: true })
+    multi.recordKeydown('d', 180, { code: 'KeyD', isComposing: true })
+    multi.recordKeydown('c', 220, { code: 'KeyC', isComposing: true })
+    multi.recordCompositionUpdate('ladc', 225)
+    multi.recordKeydown(' ', 260, { code: 'Space', isComposing: true })
+    multi.recordCompositionEnd('燕', 265)
+    multi.updateTypedText('燕', 270)
+    expect(multi.getSnapshot(270).records[0]?.hadCorrection).toBe(false)
+    expect(multi.getSnapshot(270).accuracy).toBe(100)
+
+    // 3. 4-code 顶屏 (燕 via ldac + 好's b commits 燕, then h commits 好)
+    const push = createTypingSession('燕好', index, { mode: 'shape', skipPunctuation: true })
+    push.recordCompositionStart(100)
+    push.recordKeydown('l', 100, { code: 'KeyL', isComposing: true })
+    push.recordKeydown('d', 140, { code: 'KeyD', isComposing: true })
+    push.recordKeydown('a', 180, { code: 'KeyA', isComposing: true })
+    push.recordKeydown('c', 220, { code: 'KeyC', isComposing: true })
+    push.recordKeydown('b', 260, { code: 'KeyB', isComposing: true })
+    push.recordCompositionUpdate('ldacb', 265)
+    push.recordCompositionEnd('燕', 270)
+    push.updateTypedText('燕', 275)
+    push.recordCompositionStart(300)
+    push.recordKeydown('h', 300, { code: 'KeyH', isComposing: true })
+    push.recordKeydown(' ', 340, { code: 'Space', isComposing: true })
+    push.recordCompositionEnd('好', 345)
+    push.updateTypedText('燕好', 350)
+    const pushSnap = push.getSnapshot(350)
+    expect(pushSnap.records[0]?.hadCorrection).toBe(false)
+    expect(pushSnap.records[1]?.hadCorrection).toBe(false)
+    expect(pushSnap.accuracy).toBe(100)
+
+    // 4. Phrase commit in shape mode (我们 committed together)
+    const phrase = createTypingSession('我们', index, { mode: 'shape', skipPunctuation: true })
+    phrase.recordCompositionStart(100)
+    phrase.recordKeydown('t', 100, { code: 'KeyT', isComposing: true })
+    phrase.recordKeydown('u', 140, { code: 'KeyU', isComposing: true })
+    phrase.recordKeydown('j', 180, { code: 'KeyJ', isComposing: true })
+    phrase.recordKeydown('a', 220, { code: 'KeyA', isComposing: true })
+    phrase.recordCompositionUpdate('tuja', 225)
+    phrase.recordKeydown(' ', 260, { code: 'Space', isComposing: true })
+    phrase.recordCompositionEnd('我们', 265)
+    phrase.updateTypedText('我们', 270)
+    const phraseSnap = phrase.getSnapshot(270)
+    expect(phraseSnap.records[0]?.hadCorrection).toBe(false)
+    expect(phraseSnap.records[1]?.hadCorrection).toBe(false)
+    expect(phraseSnap.accuracy).toBe(100)
+
+    // 5. Deleting committed wrong char at pos 0 does not mark pos 1
+    const adj = createTypingSession('张好', index, { mode: 'shape', skipPunctuation: true })
+    adj.updateTypedText('长', 100)
+    adj.recordKeydown('Backspace', 150)
+    adj.updateTypedText('', 160)
+    adj.updateTypedText('张', 250)
+    adj.updateTypedText('张好', 350)
+    const adjSnap = adj.getSnapshot(350)
+    expect(adjSnap.records[0]?.hadError).toBe(true)
+    expect(adjSnap.records[0]?.hadCorrection).toBe(true)
+    expect(adjSnap.records[1]?.hadError).toBe(false)
+    expect(adjSnap.records[1]?.hadCorrection).toBe(false)
+  })
+
+  it('keeps pinyin mode lenient for in-composition Backspace', () => {
+    const session = createTypingSession('张', index, {
+      mode: 'pinyin',
+      skipPunctuation: true,
+    })
+
+    session.recordCompositionStart(100)
+    session.recordKeydown('z', 100, { code: 'KeyZ', isComposing: true })
+    session.recordCompositionUpdate('z', 105)
+    session.recordKeydown('a', 140, { code: 'KeyA', isComposing: true })
+    session.recordCompositionUpdate('za', 145)
+    session.recordKeydown('Backspace', 180, { code: 'Backspace', isComposing: true })
+    session.recordCompositionUpdate('z', 185)
+    session.recordKeydown('h', 220, { code: 'KeyH', isComposing: true })
+    session.recordKeydown('a', 260, { code: 'KeyA', isComposing: true })
+    session.recordKeydown('n', 300, { code: 'KeyN', isComposing: true })
+    session.recordKeydown('g', 340, { code: 'KeyG', isComposing: true })
+    session.recordKeydown(' ', 380, { code: 'Space', isComposing: true })
+    session.recordCompositionEnd('张', 385)
+    session.updateTypedText('张', 390)
+
+    const snap = session.getSnapshot(390)
+    expect(snap.backspaceCount).toBe(1)
+    expect(snap.accuracy).toBe(100)
+    expect(snap.weakChars).toEqual([])
+  })
 })

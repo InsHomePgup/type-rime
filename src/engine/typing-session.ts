@@ -13,6 +13,13 @@ export interface DisplayCharCell {
   status: CharStatus
   typedChar?: string
   isPunctuation: boolean
+  hadCorrection?: boolean
+}
+
+export interface KeydownMeta {
+  code?: string
+  isComposing?: boolean
+  hasModifier?: boolean
 }
 
 export interface CharRecord {
@@ -21,12 +28,14 @@ export interface CharRecord {
   expectedCode: string
   totalMs: number
   hadError: boolean
+  hadCorrection: boolean
   usedHint: boolean
 }
 
 export interface TypingSessionOptions {
   mode: PracticeMode
   skipPunctuation: boolean
+  fastThresholdMs?: number
 }
 
 export interface WeakCharSummary {
@@ -34,6 +43,7 @@ export interface WeakCharSummary {
   expectedCode: string
   totalMs: number
   hadError: boolean
+  hadCorrection: boolean
 }
 
 export interface UpdateTextResult {
@@ -66,7 +76,10 @@ export interface TypingSnapshot {
 
 export interface TypingSession {
   readonly options: TypingSessionOptions
-  recordKeydown: (key: string, now?: number) => void
+  recordKeydown: (key: string, now?: number, meta?: KeydownMeta) => void
+  recordCompositionStart: (now?: number) => void
+  recordCompositionUpdate: (data: string, now?: number) => void
+  recordCompositionEnd: (data: string, now?: number) => void
   updateTypedText: (rawText: string, now?: number) => UpdateTextResult
   forceFinish: (now?: number) => void
   markHintRevealed: () => void
@@ -105,11 +118,55 @@ const IGNORED_KEYS = new Set([
   'F12',
 ])
 
+function isAsciiCodeLike(data: string): boolean {
+  const s = data.replace(/\s+/g, '')
+  return s.length > 0 && /^[`a-z0-9;'-]+$/i.test(s)
+}
+
+function normalizePreeditCode(data: string): string {
+  return data.replace(/\s+/g, '').toLowerCase()
+}
+
+function extractCodeKey(key: string, meta?: KeydownMeta): string | null {
+  if (meta?.hasModifier)
+    return null
+  if (key.length === 1 && /^[a-z`]$/i.test(key))
+    return key.toLowerCase()
+  if ((key === 'Process' || key === 'Unidentified') && meta?.code) {
+    if (/^Key[A-Z]$/.test(meta.code))
+      return meta.code[3]!.toLowerCase()
+    if (meta.code === 'Backquote')
+      return '`'
+  }
+  return null
+}
+
+function isBackspaceKey(key: string, meta?: KeydownMeta): boolean {
+  return key === 'Backspace' || meta?.code === 'Backspace'
+}
+
+function isDeleteKey(key: string, meta?: KeydownMeta): boolean {
+  return key === 'Delete' || meta?.code === 'Delete'
+}
+
+function isEscapeKey(key: string, meta?: KeydownMeta): boolean {
+  return key === 'Escape' || meta?.code === 'Escape'
+}
+
+function isAcceptedOrPrefixTigerCode(code: string, acceptedCodes: readonly string[]): boolean {
+  if (acceptedCodes.some(c => c.startsWith(code)))
+    return true
+  if (code.length === 5 && acceptedCodes.some(c => c.length === 4 && code.startsWith(c)))
+    return true
+  return false
+}
+
 export function createTypingSession(
   text: string,
   index: DictionaryIndex,
   options: TypingSessionOptions,
 ): TypingSession {
+  const fastThresholdMs = options.fastThresholdMs ?? 1500
   const originalChars = [...text]
   const typableDisplayIndices: number[] = []
   const typableChars: string[] = []
@@ -125,6 +182,7 @@ export function createTypingSession(
 
   const totalTypableCount = typableChars.length
   const hadErrorByPos: boolean[] = Array.from<boolean>({ length: totalTypableCount }).fill(false)
+  const hadCorrectionByPos: boolean[] = Array.from<boolean>({ length: totalTypableCount }).fill(false)
   const usedHintByPos: boolean[] = Array.from<boolean>({ length: totalTypableCount }).fill(false)
   const recordedByPos = new Map<number, CharRecord>()
 
@@ -136,6 +194,31 @@ export function createTypingSession(
   let backspaceCount = 0
   let totalErrorEvents = 0
   let forcedFinished = false
+
+  let inComposition = false
+  let compositionTargetPos = 0
+  let lastCompositionData = ''
+  let lastAsciiPreedit = ''
+  let maxCompositionDataLen = 0
+  let compositionKeystrokes = 0
+  let observedAsciiPreedits: string[] = []
+  let uncommittedCodeKeys = ''
+  let unmatchedBackspaceKeydowns = 0
+  let pendingNonComposingBackspacePos: number | null = null
+  let pendingCompositionCommit: {
+    targetPos: number
+    observedAsciiPreedits: string[]
+    hadInput: boolean
+  } | null = null
+
+  function markCorrectionAt(pos: number): void {
+    if (pos < 0 || pos >= totalTypableCount)
+      return
+    hadCorrectionByPos[pos] = true
+    const rec = recordedByPos.get(pos)
+    if (rec)
+      rec.hadCorrection = true
+  }
 
   function isPositionFinished(): boolean {
     if (forcedFinished)
@@ -159,18 +242,141 @@ export function createTypingSession(
     return filtered.slice(0, totalTypableCount)
   }
 
-  function recordKeydown(key: string, now = performance.now()): void {
+  function recordKeydown(key: string, now = performance.now(), meta?: KeydownMeta): void {
     if (isPositionFinished())
       return
-    if (IGNORED_KEYS.has(key))
+
+    const composing = Boolean(inComposition || meta?.isComposing)
+    if (isEscapeKey(key, meta)) {
+      if (!composing)
+        return
+      if (startTime === null) {
+        startTime = now
+        lastProgressTime = now
+      }
+      totalKeystrokes++
+      backspaceCount++
+      unmatchedBackspaceKeydowns++
+      markCorrectionAt(compositionTargetPos)
+      uncommittedCodeKeys = ''
+      return
+    }
+
+    if (IGNORED_KEYS.has(key) && !isBackspaceKey(key, meta) && !isDeleteKey(key, meta))
       return
     if (startTime === null) {
       startTime = now
       lastProgressTime = now
     }
     totalKeystrokes++
-    if (key === 'Backspace')
+    if (composing)
+      compositionKeystrokes++
+
+    if (isBackspaceKey(key, meta) || isDeleteKey(key, meta)) {
       backspaceCount++
+      unmatchedBackspaceKeydowns++
+      if (composing) {
+        markCorrectionAt(compositionTargetPos)
+        uncommittedCodeKeys = uncommittedCodeKeys.slice(0, -1)
+      }
+      else if (key === 'Process') {
+        markCorrectionAt(typedChars.length)
+        uncommittedCodeKeys = uncommittedCodeKeys.slice(0, -1)
+      }
+      else if (uncommittedCodeKeys.length > 0) {
+        pendingNonComposingBackspacePos = typedChars.length
+        uncommittedCodeKeys = uncommittedCodeKeys.slice(0, -1)
+      }
+      return
+    }
+
+    const codeKey = extractCodeKey(key, meta)
+    if (codeKey)
+      uncommittedCodeKeys += codeKey
+  }
+
+  function recordCompositionStart(now = performance.now()): void {
+    if (isPositionFinished())
+      return
+    if (pendingCompositionCommit?.hadInput)
+      markCorrectionAt(pendingCompositionCommit.targetPos)
+    pendingCompositionCommit = null
+    if (startTime === null) {
+      startTime = now
+      lastProgressTime = now
+    }
+    inComposition = true
+    compositionTargetPos = typedChars.length
+    lastCompositionData = ''
+    lastAsciiPreedit = ''
+    maxCompositionDataLen = 0
+    compositionKeystrokes = 0
+    observedAsciiPreedits = []
+    unmatchedBackspaceKeydowns = 0
+  }
+
+  function recordCompositionUpdate(data: string, now = performance.now()): void {
+    if (isPositionFinished())
+      return
+    if (!inComposition)
+      recordCompositionStart(now)
+
+    const prevData = lastCompositionData
+    lastCompositionData = data
+    if (data.length > maxCompositionDataLen)
+      maxCompositionDataLen = data.length
+
+    if (prevData.length > 0 && data.length === 0) {
+      markCorrectionAt(compositionTargetPos)
+      if (unmatchedBackspaceKeydowns > 0)
+        unmatchedBackspaceKeydowns--
+      else
+        backspaceCount++
+      return
+    }
+
+    if (isAsciiCodeLike(data)) {
+      const nextCode = normalizePreeditCode(data)
+      if (lastAsciiPreedit.length > 0 && nextCode.length < lastAsciiPreedit.length) {
+        markCorrectionAt(compositionTargetPos)
+        if (unmatchedBackspaceKeydowns > 0)
+          unmatchedBackspaceKeydowns--
+        else
+          backspaceCount++
+      }
+      lastAsciiPreedit = nextCode
+      if (/^[`a-z]+$/.test(nextCode) && observedAsciiPreedits[observedAsciiPreedits.length - 1] !== nextCode) {
+        observedAsciiPreedits.push(nextCode)
+      }
+    }
+  }
+
+  function recordCompositionEnd(data: string, _now = performance.now()): void {
+    if (!inComposition)
+      return
+    const hadInput = maxCompositionDataLen > 0 || compositionKeystrokes > 0
+    const targetPos = compositionTargetPos
+    const preedits = [...observedAsciiPreedits]
+
+    inComposition = false
+    lastCompositionData = ''
+    lastAsciiPreedit = ''
+    maxCompositionDataLen = 0
+    compositionKeystrokes = 0
+    observedAsciiPreedits = []
+
+    if (hadInput && data.length === 0) {
+      markCorrectionAt(targetPos)
+      uncommittedCodeKeys = ''
+      pendingCompositionCommit = null
+      return
+    }
+
+    pendingCompositionCommit = {
+      targetPos,
+      observedAsciiPreedits: preedits,
+      hadInput,
+    }
   }
 
   function updateTypedText(rawText: string, now = performance.now()): UpdateTextResult {
@@ -200,6 +406,56 @@ export function createTypingSession(
       ? Math.max(0, (now - lastProgressTime) / newlyMatchedCount)
       : 0
 
+    if (isBackspace) {
+      for (let i = nextChars.length; i < prevLen; i++) {
+        markCorrectionAt(i)
+      }
+      pendingNonComposingBackspacePos = null
+      uncommittedCodeKeys = ''
+      pendingCompositionCommit = null
+      unmatchedBackspaceKeydowns = Math.max(0, unmatchedBackspaceKeydowns - 1)
+    }
+    else if (newlyMatchedCount > 0) {
+      if (pendingNonComposingBackspacePos !== null && pendingNonComposingBackspacePos === prevLen)
+        markCorrectionAt(prevLen)
+      pendingNonComposingBackspacePos = null
+      unmatchedBackspaceKeydowns = 0
+
+      if (options.mode === 'shape' && newlyMatchedCount === 1) {
+        const commitPos = prevLen
+        const actual = nextChars[commitPos]!
+        const expected = typableChars[commitPos]!
+        let carriedCodeKeys = ''
+
+        if (actual === expected) {
+          const hint = getTargetCharHint('shape', expected, index)
+          if (hint && hint.acceptedCodes.length > 0) {
+            if (pendingCompositionCommit && pendingCompositionCommit.targetPos === commitPos && pendingCompositionCommit.observedAsciiPreedits.length > 0) {
+              for (const preedit of pendingCompositionCommit.observedAsciiPreedits) {
+                if (!isAcceptedOrPrefixTigerCode(preedit, hint.acceptedCodes))
+                  markCorrectionAt(commitPos)
+              }
+            }
+            else if (uncommittedCodeKeys.length > 0) {
+              if (!isAcceptedOrPrefixTigerCode(uncommittedCodeKeys, hint.acceptedCodes))
+                markCorrectionAt(commitPos)
+            }
+
+            if (uncommittedCodeKeys.length === 5 && hint.acceptedCodes.some(c => c.length === 4 && uncommittedCodeKeys.startsWith(c))) {
+              carriedCodeKeys = uncommittedCodeKeys.slice(4)
+            }
+          }
+        }
+
+        uncommittedCodeKeys = carriedCodeKeys
+        pendingCompositionCommit = null
+      }
+      else {
+        uncommittedCodeKeys = ''
+        pendingCompositionCommit = null
+      }
+    }
+
     for (let i = 0; i < nextChars.length; i++) {
       const actual = nextChars[i]!
       const expected = typableChars[i]!
@@ -218,16 +474,21 @@ export function createTypingSession(
           expectedCode: hint?.primaryCode ?? '',
           totalMs: perCharMs,
           hadError: hadErrorByPos[i] ?? false,
+          hadCorrection: hadCorrectionByPos[i] ?? false,
           usedHint: usedHintByPos[i] ?? false,
         })
       }
     }
 
-    // 同步曾经出错但后来修正的记录
+    // 同步曾经出错或回改但后来修正的记录
     for (let i = 0; i < nextChars.length; i++) {
       const rec = recordedByPos.get(i)
-      if (rec && hadErrorByPos[i])
+      if (!rec)
+        continue
+      if (hadErrorByPos[i])
         rec.hadError = true
+      if (hadCorrectionByPos[i])
+        rec.hadCorrection = true
     }
 
     typedChars = nextChars
@@ -294,6 +555,7 @@ export function createTypingSession(
             status: 'correct',
             typedChar,
             isPunctuation,
+            hadCorrection: Boolean(hadCorrectionByPos[pos] || hadErrorByPos[pos]),
           }
         }
         errorCount++
@@ -339,23 +601,33 @@ export function createTypingSession(
     const avgCodeLength = completedCount > 0
       ? Number((totalKeystrokes / completedCount).toFixed(2))
       : 0
-    const totalChecked = completedCount + totalErrorEvents
+    const records = [
+      ...recordedByPos.values(),
+    ].sort((a, b) => a.index - b.index)
+
+    let correctionOnlyCount = 0
+    for (const r of records) {
+      if (r.hadCorrection && !r.hadError)
+        correctionOnlyCount++
+    }
+    const effectiveErrorEvents = totalErrorEvents + (options.mode === 'shape'
+      ? correctionOnlyCount
+      : 0)
+    const totalChecked = completedCount + effectiveErrorEvents
     const accuracy = totalChecked > 0
       ? Number(((completedCount / totalChecked) * 100).toFixed(1))
       : 100
 
-    const records = [
-      ...recordedByPos.values(),
-    ].sort((a, b) => a.index - b.index)
     const weakChars: WeakCharSummary[] = records
-      .filter(r => r.hadError || r.totalMs > 1500)
-      .sort((a, b) => Number(b.hadError) - Number(a.hadError) || b.totalMs - a.totalMs)
+      .filter(r => r.hadError || (options.mode === 'shape' && r.hadCorrection) || r.totalMs > fastThresholdMs)
+      .sort((a, b) => Number(b.hadError) - Number(a.hadError) || Number(b.hadCorrection) - Number(a.hadCorrection) || b.totalMs - a.totalMs)
       .slice(0, 12)
       .map(r => ({
         char: r.char,
         expectedCode: r.expectedCode,
         totalMs: Math.round(r.totalMs),
         hadError: r.hadError,
+        hadCorrection: r.hadCorrection,
       }))
 
     const targetChar = activeTypablePos >= 0
@@ -392,6 +664,9 @@ export function createTypingSession(
   return {
     options,
     recordKeydown,
+    recordCompositionStart,
+    recordCompositionUpdate,
+    recordCompositionEnd,
     updateTypedText,
     forceFinish,
     markHintRevealed,

@@ -337,6 +337,9 @@ function startSession(
   sessionRef.value = createTypingSession(text, props.index, {
     mode: settings.state.mode,
     skipPunctuation: settings.state.skipPunctuation,
+    fastThresholdMs: settings.state.mode === 'shape'
+      ? settings.state.tigerFastThresholdMs
+      : 1500,
   })
   syncSnapshot()
   scheduleHesitateHint()
@@ -703,7 +706,11 @@ function onInputKeydown(e: KeyboardEvent): void {
   }
   if (!sessionRef.value)
     return
-  sessionRef.value.recordKeydown(e.key)
+  sessionRef.value.recordKeydown(e.key, performance.now(), {
+    code: e.code,
+    isComposing: e.isComposing || isComposing.value,
+    hasModifier: e.ctrlKey || e.metaKey || e.altKey,
+  })
   if (settings.state.keySound && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)
     playKeyClick()
   syncSnapshot()
@@ -712,15 +719,22 @@ function onInputKeydown(e: KeyboardEvent): void {
 function onCompositionStart(): void {
   isComposing.value = true
   compositionText.value = ''
+  sessionRef.value?.recordCompositionStart()
 }
 
 function onCompositionUpdate(e: CompositionEvent): void {
   compositionText.value = e.data ?? ''
+  sessionRef.value?.recordCompositionUpdate(e.data ?? '')
+  syncSnapshot()
 }
 
 function onCompositionEnd(e: CompositionEvent): void {
   isComposing.value = false
   compositionText.value = ''
+  const data = e.data ?? ''
+  sessionRef.value?.recordCompositionEnd(data)
+  if (!data)
+    syncSnapshot()
   const target = e.target as HTMLInputElement
   nextTick(() => {
     applyTypedText(target.value)
@@ -1311,12 +1325,17 @@ onUnmounted(() => {
             class="px-0.5 rounded-md inline-flex flex-col transition-colors duration-75 items-center relative"
             :class="{
               'typing-caret-cell bg-primary/12 text-foreground': cell.status === 'active',
-              'text-emerald-700 dark:text-emerald-400': cell.status === 'correct',
+              'text-amber-600 dark:text-amber-400': cell.status === 'correct' && settings.state.mode === 'shape' && cell.hadCorrection,
+              'text-emerald-700 dark:text-emerald-400': cell.status === 'correct' && !(settings.state.mode === 'shape' && cell.hadCorrection),
               'bg-destructive/15 text-destructive': cell.status === 'error',
               'text-muted-foreground/35': cell.status === 'skipped',
               'text-foreground/78': cell.status === 'pending',
             }"
-            :title="cell.status === 'error' ? `应输入「${cell.char}」，实际输入「${cell.typedChar}」` : undefined"
+            :title="cell.status === 'error'
+              ? `应输入「${cell.char}」，实际输入「${cell.typedChar}」`
+              : (cell.status === 'correct' && settings.state.mode === 'shape' && cell.hadCorrection
+                ? '已输入，但有回改/曾错（将计为不熟字）'
+                : undefined)"
           >
             <span>{{ cell.char }}</span>
             <span
@@ -1368,7 +1387,12 @@ onUnmounted(() => {
 
           <div v-if="snapshot.weakChars.length > 0" class="flex flex-col gap-2">
             <div class="text-xs text-muted-foreground font-medium sm:text-sm">
-              本轮错字 / 慢字（曾出错或思考 &gt; 1.5s）
+              <template v-if="settings.state.mode === 'shape'">
+                本轮不熟字（曾错 / 回改 / 思考 &gt; {{ (settings.state.tigerFastThresholdMs / 1000).toFixed(1) }}s）
+              </template>
+              <template v-else>
+                本轮错字 / 慢字（曾出错或思考 &gt; 1.5s）
+              </template>
             </div>
             <div class="flex flex-wrap gap-2">
               <div
@@ -1382,6 +1406,9 @@ onUnmounted(() => {
                   {{ (item.totalMs / 1000).toFixed(1) }}s
                   <template v-if="item.hadError">
                     · 曾错
+                  </template>
+                  <template v-else-if="item.hadCorrection">
+                    · 回改
                   </template>
                 </span>
               </div>
@@ -1507,7 +1534,7 @@ onUnmounted(() => {
               class="keycap-press"
               @click="practiceWeakChars"
             >
-              专练错/慢字
+              专练不熟字
             </Button>
             <Button variant="outline" class="keycap-press" @click="restartCurrent">
               {{ isSegmentedActive ? '重打本段' : (isArticleMode ? '重打本篇' : '重打本组') }}
