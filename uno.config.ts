@@ -20,9 +20,9 @@ export default defineConfig({
     transformerVariantGroup(),
   ],
   theme: {
-    fontFamily: {
-      sans: 'var(--font-sans)',
-      mono: 'var(--font-mono)',
+    font: {
+      sans: 'var(--app-font-sans)',
+      mono: 'var(--app-font-mono)',
     },
     colors: {
       border: 'var(--border)',

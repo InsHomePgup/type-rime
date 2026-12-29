@@ -9,6 +9,25 @@ export const FONT_FAMILY_META: Record<FontFamilyOption, { id: FontFamilyOption, 
   system: { id: 'system', label: '系统默认' },
 }
 
+export const FONT_FAMILY_STACKS: Record<FontFamilyOption, string> = {
+  misans: `'MiSans VF', 'MiSans', 'MiSans Normal', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif`,
+  wenkai: `'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', serif`,
+  serif: `'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', serif`,
+  system: `system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif`,
+}
+
+export function applyFontFamily(font: FontFamilyOption): void {
+  if (typeof document === 'undefined')
+    return
+
+  const stack = FONT_FAMILY_STACKS[font]
+  const root = document.documentElement
+  root.dataset.fontFamily = font
+  root.style.setProperty('--app-font-sans', stack)
+  root.style.setProperty('--font-sans', stack)
+  root.style.setProperty('--default-font-family', stack)
+}
+
 export function isFontFamilyOption(val: unknown): val is FontFamilyOption {
   return val === 'misans' || val === 'wenkai' || val === 'serif' || val === 'system'
 }

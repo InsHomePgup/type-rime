@@ -4,8 +4,8 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { routes } from 'vue-router/auto-routes'
 import App from './App.vue'
 import 'misans/lib/Normal/MiSansVF.min.css'
-import './styles/main.css'
 import 'virtual:uno.css'
+import './styles/main.css'
 
 const router = createRouter({
   history: createWebHistory(),
