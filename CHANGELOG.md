@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/InsHomePgup/type-rime/compare/v0.4.0...v0.5.0) (2026-12-29)
+
+### Features
+
+* add tiger radicals practice module with example previews and 26-key reference ([7d16780](https://github.com/InsHomePgup/type-rime/commit/7d167804d1e0ec4f8bf4971a1e503b285b118865))
+* treat in-composition backspaces and non-shortest codes as weak in tiger mode ([89e3ba9](https://github.com/InsHomePgup/type-rime/commit/89e3ba91f47842b0b2fdb9a18dc5849ec44fb9a8))
+
 ## [0.4.0](https://github.com/InsHomePgup/type-rime/compare/v0.3.0...v0.4.0) (2026-12-29)
 
 ### Features
