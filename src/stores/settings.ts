@@ -79,6 +79,10 @@ export const useSettingsStore = defineStore('settings', () => {
 
   if (state.value.charCount === 60)
     state.value.charCount = 50
+  if (state.value.shapePresetId === 'freq-3000')
+    state.value.shapePresetId = 'freq-3500'
+  if (state.value.shapePresetId === 'freq-all')
+    state.value.shapePresetId = 'freq-6500'
   if (!isFontFamilyOption(state.value.fontFamily))
     state.value.fontFamily = 'wenkai'
 

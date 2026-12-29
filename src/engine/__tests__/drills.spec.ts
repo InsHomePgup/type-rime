@@ -14,6 +14,7 @@ import {
   getNextTigerChunkPresetId,
   getPresetOptions,
   getSpecialDrillCatalog,
+  getTigerPresetPool,
   getTigerStageCatalog,
 } from '../scheme'
 
@@ -141,13 +142,42 @@ describe('tiger top-1500 stages, no-duplicate shuffle & progress', () => {
       expect(mid500Set.has(ch)).toBe(true)
   })
 
-  it('progresses cleanly across chunks, 500-char merges, and freq-1500', () => {
+  it('progresses cleanly across chunks, 500-char merges, and smooth large-pool tiers', () => {
     expect(getNextTigerChunkPresetId('tiger-front-1')?.id).toBe('tiger-front-2')
     expect(getNextTigerChunkPresetId('tiger-front-5')?.id).toBe('tiger-front-500')
     expect(getNextTigerChunkPresetId('tiger-front-500')?.id).toBe('tiger-mid-1')
     expect(getNextTigerChunkPresetId('tiger-back-5')?.id).toBe('tiger-back-500')
     expect(getNextTigerChunkPresetId('tiger-back-500')?.id).toBe('freq-1500')
-    expect(getNextTigerChunkPresetId('freq-1500')).toBeNull()
+    expect(getNextTigerChunkPresetId('freq-1500')?.id).toBe('freq-3500')
+    expect(getNextTigerChunkPresetId('freq-3500')?.id).toBe('freq-5000')
+    expect(getNextTigerChunkPresetId('freq-5000')?.id).toBe('freq-6500')
+    expect(getNextTigerChunkPresetId('freq-6500')).toBeNull()
+  })
+
+  it('exposes smooth large-pool tiers and keeps freq-3000 backward compatible', () => {
+    const advancedCards = getSpecialDrillCatalog('shape', index).filter(c => c.section === 'advanced')
+    expect(advancedCards.map(c => c.id)).toEqual([
+      'freq-1500',
+      'freq-3500',
+      'freq-5000',
+      'freq-6500',
+    ])
+    expect(advancedCards.map(c => c.poolSize)).toEqual([
+      1500,
+      3500,
+      5000,
+      6500,
+    ])
+
+    const largePoolOptions = getPresetOptions('shape', articles).filter(o => o.group === '大词池综合')
+    expect(largePoolOptions.map(o => o.id)).toEqual([
+      'freq-1500',
+      'freq-3500',
+      'freq-5000',
+      'freq-6500',
+    ])
+
+    expect(getTigerPresetPool('freq-3000', index)?.pool).toHaveLength(3000)
   })
 
   it('merges drill progress records and evaluates mastery target', () => {

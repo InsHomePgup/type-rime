@@ -346,4 +346,71 @@ describe('tiger per-char mastery engine', () => {
     expect(fullAndAfk.nextMap['想']?.weakCount).toBe(1)
     expect(fullAndAfk.summary.weakInRun).toEqual(['想'])
   })
+
+  it('progresses through large pools in frequency order using a sliding frontier', () => {
+    const pool = getTigerPresetPool('freq-3500', index)!.pool
+    expect(pool).toHaveLength(3500)
+    const deterministicRng = (() => {
+      let s = 123
+      return () => {
+        s = (s * 1664525 + 1013904223) % 4294967296
+        return s / 4294967296
+      }
+    })()
+
+    // Round 1 (50 chars): strictly top 50 most frequent chars
+    let map: TigerMasteryMap = {}
+    const round1 = selectAdaptiveTigerPool(pool, 50, map, {
+      skipMastered: true,
+      rng: deterministicRng,
+    })
+    expect(new Set(round1.chars)).toEqual(new Set(pool.slice(0, 50)))
+
+    // Record Round 1 clean except pool[2] which is weak
+    const weakChar = pool[2]!
+    map = mergeTigerCharRecords(
+      map,
+      pool.slice(0, 50).map(ch => makeCharRecord({
+        char: ch,
+        hadError: ch === weakChar,
+        totalMs: 600,
+      })),
+      { hintMode: 'hesitate', now: 1000 },
+    ).nextMap
+
+    // Round 2: weak char + next 49 highest-frequency unseen chars (#51..#99)
+    const round2 = selectAdaptiveTigerPool(pool, 50, map, {
+      skipMastered: true,
+      rng: deterministicRng,
+    })
+    expect(new Set(round2.chars)).toEqual(new Set([
+      weakChar,
+      ...pool.slice(50, 99),
+    ]))
+
+    // Record Round 2 clean (weakChar becomes learning, #51..#99 become learning)
+    map = mergeTigerCharRecords(
+      map,
+      round2.chars.map(ch => makeCharRecord({ char: ch, totalMs: 600 })),
+      { hintMode: 'hesitate', now: 2000 },
+    ).nextMap
+
+    // Round 3: frontier is remaining[0..99] (#1..#100); unseen #100 comes first, then learning #1..#49
+    const round3 = selectAdaptiveTigerPool(pool, 50, map, {
+      skipMastered: true,
+      rng: deterministicRng,
+    })
+    expect(round3.chars).toContain(pool[99]!)
+    for (const ch of round3.chars) {
+      expect(pool.indexOf(ch)).toBeLessThan(100)
+    }
+
+    // Master #1..#50 -> frontier slides forward cleanly to #51..#150 (#100 is still unseen so #100..#149 are picked)
+    map = applyManualTigerMastery(map, pool.slice(0, 50), 'mastered', 3000)
+    const round4 = selectAdaptiveTigerPool(pool, 50, map, {
+      skipMastered: true,
+      rng: deterministicRng,
+    })
+    expect(new Set(round4.chars)).toEqual(new Set(pool.slice(99, 149)))
+  })
 })

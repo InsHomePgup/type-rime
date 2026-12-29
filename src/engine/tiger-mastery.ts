@@ -300,26 +300,35 @@ export function selectAdaptiveTigerPool(
       return { chars: [], stats, allMastered: true }
     }
 
-    const weakBucket: string[] = []
-    const unseenBucket: string[] = []
-    const learningBucket: string[] = []
+    const remaining: string[] = []
+    const weakAll: string[] = []
 
     for (const ch of unique) {
       const status = getTigerCharStatus(masteryMap[ch], rules)
       if (status === 'mastered')
         continue
+      remaining.push(ch)
       if (status === 'weak')
-        weakBucket.push(ch)
-      else if (status === 'unseen')
-        unseenBucket.push(ch)
-      else
-        learningBucket.push(ch)
+        weakAll.push(ch)
+    }
+
+    const frontierSize = safeCount * 2
+    const frontier = remaining.slice(0, frontierSize)
+    const frontierUnseen: string[] = []
+    const frontierLearning: string[] = []
+
+    for (const ch of frontier) {
+      const status = getTigerCharStatus(masteryMap[ch], rules)
+      if (status === 'unseen')
+        frontierUnseen.push(ch)
+      else if (status === 'learning')
+        frontierLearning.push(ch)
     }
 
     const prioritized = [
-      ...shuffleWithRng(weakBucket, rng),
-      ...shuffleWithRng(unseenBucket, rng),
-      ...shuffleWithRng(learningBucket, rng),
+      ...weakAll,
+      ...frontierUnseen,
+      ...frontierLearning,
     ]
     const targetLen = Math.min(safeCount, stats.remaining)
     const selected = shuffleWithRng(prioritized.slice(0, targetLen), rng)

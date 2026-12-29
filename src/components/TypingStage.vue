@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { DictionaryIndex } from '@/engine/dictionary'
-import type { PresetOption } from '@/engine/scheme'
 import type { TigerRunMasteryDelta } from '@/engine/tiger-mastery'
 import type { ArticleItem, ArticleMeta, PracticeMode } from '@/engine/types'
 import type { HintMode, TypingSession, TypingSnapshot } from '@/engine/typing-session'
@@ -8,6 +7,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -18,18 +18,10 @@ import {
   Volume2,
   VolumeX,
 } from '@lucide/vue'
+import PresetPickerDialog from '@/components/PresetPickerDialog.vue'
 import TigerPoolMasteryDialog from '@/components/TigerPoolMasteryDialog.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   getNextUnfinishedSegmentIndex,
   normalizeArticleForTyping,
@@ -100,6 +92,8 @@ const drillMasteryMeta = ref<{
 const forceIncludeMasteredOnce = ref(false)
 const poolDialogOpen = ref(false)
 const poolDialogDirty = ref(false)
+const presetPickerOpen = ref(false)
+const presetPickerFocusSearch = ref(false)
 const markedMasteredFlashChar = ref<string | null>(null)
 const activeArticleId = ref<string | null>(null)
 const activeArticleContent = ref('')
@@ -187,24 +181,9 @@ const presetOptions = computed(() => {
   })
 })
 
-const groupedPresetOptions = computed(() => {
-  const groups: Array<{ group: string, items: PresetOption[] }> = []
-  const byName = new Map<string, PresetOption[]>()
-  for (const opt of presetOptions.value) {
-    const key = opt.group ?? ''
-    let list = byName.get(key)
-    if (!list) {
-      list = []
-      byName.set(key, list)
-      groups.push({ group: key, items: list })
-    }
-    list.push(opt)
-  }
-  return groups
-})
-
-const hasPresetGroups = computed(() => {
-  return groupedPresetOptions.value.some(entry => entry.group.length > 0)
+const activePresetLabel = computed(() => {
+  return presetOptions.value.find(opt => opt.id === settings.activePresetId)?.label
+    ?? (currentTitle.value || '选择练习内容')
 })
 
 const nextTigerChunk = computed(() => {
@@ -551,6 +530,25 @@ function reviewFullPoolOnce(): void {
   loadNewDrill(true)
 }
 
+function openPresetPicker(focusSearch = false): void {
+  presetPickerFocusSearch.value = focusSearch
+  presetPickerOpen.value = true
+}
+
+function onPresetSelected(presetId: string): void {
+  const unchanged = settings.activePresetId === presetId
+  settings.activePresetId = presetId
+  presetPickerOpen.value = false
+  if (unchanged)
+    focusInput()
+}
+
+function onPresetPickerOpenChange(open: boolean): void {
+  presetPickerOpen.value = open
+  if (!open)
+    focusInput()
+}
+
 function openPoolMasteryDialog(): void {
   if (!activePoolInfo.value)
     return
@@ -755,7 +753,13 @@ function onGlobalKeydown(e: KeyboardEvent): void {
     optionsOpen.value = false
     return
   }
-  if (poolDialogOpen.value)
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    if (!poolDialogOpen.value)
+      openPresetPicker(true)
+    return
+  }
+  if (poolDialogOpen.value || presetPickerOpen.value)
     return
   if (e.key === 'F4') {
     e.preventDefault()
@@ -841,28 +845,18 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <Select v-model="settings.activePresetId">
-            <SelectTrigger class="text-xs rounded-full bg-card flex-1 h-9 min-w-0 sm:text-sm sm:flex-none sm:w-60">
-              <SelectValue placeholder="选择练习内容" />
-            </SelectTrigger>
-            <SelectContent class="max-h-96">
-              <template v-if="hasPresetGroups">
-                <SelectGroup v-for="entry in groupedPresetOptions" :key="entry.group">
-                  <SelectLabel v-if="entry.group" class="text-xs text-muted-foreground">
-                    {{ entry.group }}
-                  </SelectLabel>
-                  <SelectItem v-for="opt in entry.items" :key="opt.id" :value="opt.id">
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectGroup>
-              </template>
-              <template v-else>
-                <SelectItem v-for="opt in presetOptions" :key="opt.id" :value="opt.id">
-                  {{ opt.label }}
-                </SelectItem>
-              </template>
-            </SelectContent>
-          </Select>
+          <button
+            type="button"
+            class="keycap-press text-xs px-3 border rounded-full bg-card flex flex-1 gap-2 h-9 max-w-full min-w-0 transition-colors items-center justify-between sm:text-sm hover:border-primary/50 sm:flex-none sm:w-64"
+            title="点击切换练习内容 (Ctrl/⌘ + K)"
+            @click="openPresetPicker(false)"
+          >
+            <span class="truncate">{{ activePresetLabel }}</span>
+            <span class="flex shrink-0 gap-1.5 items-center">
+              <kbd class="text-[10px] text-muted-foreground font-mono px-1.5 py-0.5 border border-border/70 rounded bg-muted/60 hidden sm:inline">⌘K</kbd>
+              <ChevronDown class="text-muted-foreground size-3.5" />
+            </span>
+          </button>
         </div>
 
         <!-- Right: Desktop quick hint pills + unified Options popover -->
@@ -1585,6 +1579,17 @@ onUnmounted(() => {
         </Button>
       </div>
     </div>
+
+    <PresetPickerDialog
+      :open="presetPickerOpen"
+      :mode="settings.state.mode"
+      :model-value="settings.activePresetId"
+      :index="index"
+      :articles="allArticles"
+      :auto-focus-search="presetPickerFocusSearch"
+      @update:open="onPresetPickerOpenChange"
+      @update:model-value="onPresetSelected"
+    />
 
     <TigerPoolMasteryDialog
       v-if="activePoolInfo"

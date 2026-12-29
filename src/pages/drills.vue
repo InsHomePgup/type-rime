@@ -521,7 +521,7 @@ onMounted(async () => {
         <h2 class="text-lg tracking-tight font-semibold">
           高阶大词池检验
         </h2>
-        <div class="gap-4 grid md:grid-cols-2">
+        <div class="gap-4 grid lg:grid-cols-3 md:grid-cols-2">
           <Card
             v-for="card in advancedPoolDrills"
             :key="card.id"

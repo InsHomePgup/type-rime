@@ -179,6 +179,9 @@ const TIGER_CHUNK_PROGRESSION: readonly { id: string, label: string }[] = [
     { id: stage.id, label: `${stage.title} 合练` },
   ]),
   { id: 'freq-1500', label: '前 1500 综合' },
+  { id: 'freq-3500', label: '一级常用 3500 字' },
+  { id: 'freq-5000', label: '进阶常用 5000 字' },
+  { id: 'freq-6500', label: '一二级通用 6500 字' },
 ]
 
 export function getTigerChunkProgression(): readonly { id: string, label: string }[] {
@@ -477,16 +480,20 @@ export function getTigerPresetPool(
     'freq-500': 500,
     'freq-1500': 1500,
     'freq-3000': 3000,
-    'freq-all': entries.length,
+    'freq-3500': 3500,
+    'freq-5000': 5000,
+    'freq-6500': 6500,
+  }
+  const titleMap: Record<string, string> = {
+    'freq-1500': '前 1500 综合',
+    'freq-3500': '一级常用 3500 字',
+    'freq-5000': '进阶常用 5000 字',
+    'freq-6500': '一二级通用 6500 字',
   }
   if (presetId in sizeMap) {
     const poolSize = Math.min(sizeMap[presetId]!, entries.length)
     return {
-      title: presetId === 'freq-all'
-        ? '全部常用字库'
-        : (presetId === 'freq-1500'
-            ? '前 1500 综合'
-            : `高频前 ${poolSize} 字`),
+      title: titleMap[presetId] ?? `高频前 ${poolSize} 字`,
       pool: dedupeStrings(entries.slice(0, poolSize).map(item => item[0])),
     }
   }
@@ -520,7 +527,9 @@ export function getTigerPresetPoolSize(presetId: string, index: DictionaryIndex)
     'freq-500': 500,
     'freq-1500': 1500,
     'freq-3000': 3000,
-    'freq-all': index.tigerEntries.length,
+    'freq-3500': 3500,
+    'freq-5000': 5000,
+    'freq-6500': 6500,
   }
   if (presetId in sizeMap)
     return Math.min(sizeMap[presetId]!, index.tigerEntries.length)
@@ -625,14 +634,20 @@ export function getPresetOptions(
       group: '大词池综合',
     },
     {
-      id: 'freq-3000',
-      label: '常用前 3000 字',
+      id: 'freq-3500',
+      label: '一级常用 3500 字',
       isArticle: false,
       group: '大词池综合',
     },
     {
-      id: 'freq-all',
-      label: '全部常用字库',
+      id: 'freq-5000',
+      label: '进阶常用 5000 字',
+      isArticle: false,
+      group: '大词池综合',
+    },
+    {
+      id: 'freq-6500',
+      label: '一二级通用 6500 字',
       isArticle: false,
       group: '大词池综合',
     },
@@ -716,24 +731,32 @@ export function getSpecialDrillCatalog(
       id: 'freq-1500',
       title: '前 1500 综合',
       badge: '周期验收',
-      description: '覆盖前、中、后 500 全部常用字，用于整周期速度与卡顿验收。',
+      description: '覆盖前、中、后 500 全部常用字，按高频到低频逐步巩固。',
       poolSize: Math.min(1500, totalCount),
       section: 'advanced',
     },
     {
-      id: 'freq-3000',
-      title: '常用前 3000 字',
-      badge: '高手挑战',
-      description: '大范围常用汉字检验，压低回改率与卡顿延迟。',
-      poolSize: Math.min(3000, totalCount),
+      id: 'freq-3500',
+      title: '一级常用 3500 字',
+      badge: '国标一级',
+      description: '对齐国标一级常用字表，优先从高频未会字开始循序练习。',
+      poolSize: Math.min(3500, totalCount),
       section: 'advanced',
     },
     {
-      id: 'freq-all',
-      title: '全部常用字库',
-      badge: '极限覆盖',
-      description: 'core2022 全量字池乱序抽查，全面检阅拆字功底。',
-      poolSize: totalCount,
+      id: 'freq-5000',
+      title: '进阶常用 5000 字',
+      badge: '书面覆盖',
+      description: '覆盖常见书面与文学中低频字，由高频向低频平滑推进。',
+      poolSize: Math.min(5000, totalCount),
+      section: 'advanced',
+    },
+    {
+      id: 'freq-6500',
+      title: '一二级通用 6500 字',
+      badge: '通用封顶',
+      description: '覆盖有真实字频统计的全部通用规范一二级汉字，不含扩展生僻字。',
+      poolSize: Math.min(6500, totalCount),
       section: 'advanced',
     },
   ]
