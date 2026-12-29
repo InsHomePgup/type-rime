@@ -652,6 +652,7 @@ function forceFinishRun(): void {
 }
 
 function triggerErrorFeedback(): void {
+  clearHesitateTimer()
   errorFlash.value = true
   hintRevealedByHesitate.value = true
   sessionRef.value?.markHintRevealed()
@@ -675,6 +676,7 @@ function applyTypedText(rawText: string): void {
 
   if (result.event === 'error') {
     triggerErrorFeedback()
+    return
   }
   else if (result.event === 'progress') {
     if (settings.state.keySound)
@@ -689,7 +691,7 @@ function applyTypedText(rawText: string): void {
   }
 
   const nextCursor = snapshot.value?.cursorTypableIndex ?? 0
-  if (nextCursor !== prevCursor)
+  if (nextCursor !== prevCursor && !snapshot.value?.hasErrors)
     scheduleHesitateHint()
 }
 
@@ -1325,17 +1327,12 @@ onUnmounted(() => {
             class="px-0.5 rounded-md inline-flex flex-col transition-colors duration-75 items-center relative"
             :class="{
               'typing-caret-cell bg-primary/12 text-foreground': cell.status === 'active',
-              'text-amber-600 dark:text-amber-400': cell.status === 'correct' && settings.state.mode === 'shape' && cell.hadCorrection,
-              'text-emerald-700 dark:text-emerald-400': cell.status === 'correct' && !(settings.state.mode === 'shape' && cell.hadCorrection),
+              'text-emerald-700 dark:text-emerald-400': cell.status === 'correct',
               'bg-destructive/15 text-destructive': cell.status === 'error',
               'text-muted-foreground/35': cell.status === 'skipped',
               'text-foreground/78': cell.status === 'pending',
             }"
-            :title="cell.status === 'error'
-              ? `应输入「${cell.char}」，实际输入「${cell.typedChar}」`
-              : (cell.status === 'correct' && settings.state.mode === 'shape' && cell.hadCorrection
-                ? '已输入，但有回改/曾错（将计为不熟字）'
-                : undefined)"
+            :title="cell.status === 'error' ? `应输入「${cell.char}」，实际输入「${cell.typedChar}」` : undefined"
           >
             <span>{{ cell.char }}</span>
             <span

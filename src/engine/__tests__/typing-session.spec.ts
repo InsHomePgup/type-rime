@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { buildDictionaryIndex } from '../dictionary'
 import { getTargetCharHint } from '../scheme'
 import { splitTigerCodeHint } from '../tiger'
+import { mergeTigerCharRecords } from '../tiger-mastery'
 import { createTypingSession } from '../typing-session'
 
 const dataDir = path.resolve(import.meta.dirname, '../../../public/data')
@@ -381,5 +382,138 @@ describe('native-IME follow-typing engine', () => {
     expect(snap.backspaceCount).toBe(1)
     expect(snap.accuracy).toBe(100)
     expect(snap.weakChars).toEqual([])
+  })
+
+  it('attributes bulk 4-code error commit only to the current target char', () => {
+    const session = createTypingSession('张好的一是我', index, {
+      mode: 'shape',
+      skipPunctuation: true,
+    })
+
+    expect(session.updateTypedText('张', 100).event).toBe('progress')
+    expect(session.updateTypedText('张qwer', 200).event).toBe('error')
+    session.markHintRevealed()
+    expect(session.getSnapshot(210).targetChar).toBe('好')
+
+    session.recordKeydown('Process', 250, { code: 'Backspace' })
+    expect(session.updateTypedText('张qwe', 260).event).toBe('backspace')
+    session.recordKeydown('Process', 280, { code: 'Backspace' })
+    expect(session.updateTypedText('张qw', 290).event).toBe('backspace')
+    session.recordKeydown('Process', 310, { code: 'Backspace' })
+    expect(session.updateTypedText('张q', 320).event).toBe('backspace')
+    session.recordKeydown('Process', 340, { code: 'Backspace' })
+    expect(session.updateTypedText('张', 350).event).toBe('backspace')
+
+    expect(session.updateTypedText('张好', 450).event).toBe('progress')
+    expect(session.updateTypedText('张好的', 550).event).toBe('progress')
+    expect(session.updateTypedText('张好的一', 650).event).toBe('progress')
+    expect(session.updateTypedText('张好的一是', 750).event).toBe('progress')
+    expect(session.updateTypedText('张好的一是我', 850).event).toBe('finish')
+
+    const snap = session.getSnapshot(850)
+    expect(snap.records[1]).toMatchObject({
+      char: '好',
+      hadError: true,
+      hadCorrection: true,
+      usedHint: true,
+    })
+    for (const pos of [2, 3, 4, 5]) {
+      expect(snap.records[pos]).toMatchObject({ hadError: false, hadCorrection: false, usedHint: false })
+    }
+    expect(snap.weakChars.map(item => item.char)).toEqual(['好'])
+
+    const merged = mergeTigerCharRecords({}, snap.records, {
+      hintMode: 'hesitate',
+      now: 1000,
+    })
+    expect(merged.summary.weakInRun).toEqual(['好'])
+  })
+
+  it('attributes one-by-one 4-letter ASCII errors only to the current target char', () => {
+    const session = createTypingSession('张好的一是我', index, {
+      mode: 'shape',
+      skipPunctuation: true,
+    })
+
+    expect(session.updateTypedText('张', 100).event).toBe('progress')
+
+    for (const [text, t] of [
+      ['张q', 150],
+      ['张qw', 200],
+      ['张qwe', 250],
+      ['张qwer', 300],
+    ] as const) {
+      expect(session.updateTypedText(text, t).event).toBe('error')
+      session.markHintRevealed()
+      expect(session.getSnapshot(t).targetChar).toBe('好')
+    }
+
+    for (const [text, t] of [
+      ['张qwe', 350],
+      ['张qw', 400],
+      ['张q', 450],
+      ['张', 500],
+    ] as const) {
+      session.recordKeydown('Backspace', t, { code: 'Backspace' })
+      expect(session.updateTypedText(text, t + 10).event).toBe('backspace')
+    }
+
+    expect(session.updateTypedText('张好', 600).event).toBe('progress')
+    expect(session.updateTypedText('张好的', 700).event).toBe('progress')
+    expect(session.updateTypedText('张好的一', 800).event).toBe('progress')
+    expect(session.updateTypedText('张好的一是', 900).event).toBe('progress')
+    expect(session.updateTypedText('张好的一是我', 1000).event).toBe('finish')
+
+    const snap = session.getSnapshot(1000)
+    expect(snap.records[1]).toMatchObject({
+      char: '好',
+      hadError: true,
+      hadCorrection: true,
+      usedHint: true,
+    })
+    for (const pos of [2, 3, 4, 5]) {
+      expect(snap.records[pos]).toMatchObject({ hadError: false, hadCorrection: false, usedHint: false })
+    }
+    expect(snap.weakChars.map(item => item.char)).toEqual(['好'])
+  })
+
+  it('does not taint later chars when a wrong multi-char phrase partially matches target', () => {
+    const session = createTypingSession('张好的一是我', index, {
+      mode: 'shape',
+      skipPunctuation: true,
+    })
+
+    expect(session.updateTypedText('张', 100).event).toBe('progress')
+    expect(session.updateTypedText('张长的一是', 200).event).toBe('error')
+    session.markHintRevealed()
+    expect(session.getSnapshot(210).targetChar).toBe('好')
+
+    for (const [text, t] of [
+      ['张长的一', 250],
+      ['张长的', 300],
+      ['张长', 350],
+      ['张', 400],
+    ] as const) {
+      session.recordKeydown('Backspace', t, { code: 'Backspace' })
+      expect(session.updateTypedText(text, t + 10).event).toBe('backspace')
+    }
+
+    expect(session.updateTypedText('张好', 500).event).toBe('progress')
+    expect(session.updateTypedText('张好的', 600).event).toBe('progress')
+    expect(session.updateTypedText('张好的一', 700).event).toBe('progress')
+    expect(session.updateTypedText('张好的一是', 800).event).toBe('progress')
+    expect(session.updateTypedText('张好的一是我', 900).event).toBe('finish')
+
+    const snap = session.getSnapshot(900)
+    expect(snap.records[1]).toMatchObject({
+      char: '好',
+      hadError: true,
+      hadCorrection: true,
+      usedHint: true,
+    })
+    for (const pos of [2, 3, 4, 5]) {
+      expect(snap.records[pos]).toMatchObject({ hadError: false, hadCorrection: false, usedHint: false })
+    }
+    expect(snap.weakChars.map(item => item.char)).toEqual(['好'])
   })
 })

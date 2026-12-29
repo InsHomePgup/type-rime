@@ -220,6 +220,21 @@ export function createTypingSession(
       rec.hadCorrection = true
   }
 
+  function findFirstErrorPos(chars: readonly string[]): number {
+    for (let i = 0; i < chars.length; i++) {
+      if (chars[i] !== typableChars[i])
+        return i
+    }
+    return -1
+  }
+
+  function getCurrentTargetPos(): number {
+    const firstErr = findFirstErrorPos(typedChars)
+    return firstErr !== -1
+      ? firstErr
+      : typedChars.length
+  }
+
   function isPositionFinished(): boolean {
     if (forcedFinished)
       return true
@@ -280,11 +295,11 @@ export function createTypingSession(
         uncommittedCodeKeys = uncommittedCodeKeys.slice(0, -1)
       }
       else if (key === 'Process') {
-        markCorrectionAt(typedChars.length)
+        markCorrectionAt(getCurrentTargetPos())
         uncommittedCodeKeys = uncommittedCodeKeys.slice(0, -1)
       }
       else if (uncommittedCodeKeys.length > 0) {
-        pendingNonComposingBackspacePos = typedChars.length
+        pendingNonComposingBackspacePos = getCurrentTargetPos()
         uncommittedCodeKeys = uncommittedCodeKeys.slice(0, -1)
       }
       return
@@ -306,7 +321,7 @@ export function createTypingSession(
       lastProgressTime = now
     }
     inComposition = true
-    compositionTargetPos = typedChars.length
+    compositionTargetPos = getCurrentTargetPos()
     lastCompositionData = ''
     lastAsciiPreedit = ''
     maxCompositionDataLen = 0
@@ -400,6 +415,8 @@ export function createTypingSession(
     }
 
     const isBackspace = nextChars.length < prevLen
+    const prevFirstErrorPos = findFirstErrorPos(prevChars)
+    const nextFirstErrorPos = findFirstErrorPos(nextChars)
     let newlyIntroducedError = false
     const newlyMatchedCount = Math.max(0, nextChars.length - prevLen)
     const perCharMs = newlyMatchedCount > 0 && lastProgressTime !== null
@@ -407,7 +424,10 @@ export function createTypingSession(
       : 0
 
     if (isBackspace) {
-      for (let i = nextChars.length; i < prevLen; i++) {
+      const maxCorrectionPos = prevFirstErrorPos !== -1
+        ? Math.min(prevLen - 1, prevFirstErrorPos)
+        : prevLen - 1
+      for (let i = nextChars.length; i <= maxCorrectionPos; i++) {
         markCorrectionAt(i)
       }
       pendingNonComposingBackspacePos = null
@@ -416,12 +436,12 @@ export function createTypingSession(
       unmatchedBackspaceKeydowns = Math.max(0, unmatchedBackspaceKeydowns - 1)
     }
     else if (newlyMatchedCount > 0) {
-      if (pendingNonComposingBackspacePos !== null && pendingNonComposingBackspacePos === prevLen)
-        markCorrectionAt(prevLen)
+      if (pendingNonComposingBackspacePos !== null && (pendingNonComposingBackspacePos === prevLen || pendingNonComposingBackspacePos === prevFirstErrorPos))
+        markCorrectionAt(pendingNonComposingBackspacePos)
       pendingNonComposingBackspacePos = null
       unmatchedBackspaceKeydowns = 0
 
-      if (options.mode === 'shape' && newlyMatchedCount === 1) {
+      if (options.mode === 'shape' && newlyMatchedCount === 1 && prevFirstErrorPos === -1) {
         const commitPos = prevLen
         const actual = nextChars[commitPos]!
         const expected = typableChars[commitPos]!
@@ -456,17 +476,13 @@ export function createTypingSession(
       }
     }
 
-    for (let i = 0; i < nextChars.length; i++) {
-      const actual = nextChars[i]!
+    const recordLimit = nextFirstErrorPos !== -1
+      ? nextFirstErrorPos
+      : nextChars.length
+
+    for (let i = 0; i < recordLimit; i++) {
       const expected = typableChars[i]!
-      if (actual !== expected) {
-        hadErrorByPos[i] = true
-        if (prevChars[i] !== actual) {
-          totalErrorEvents++
-          newlyIntroducedError = true
-        }
-      }
-      else if (!recordedByPos.has(i)) {
+      if (!recordedByPos.has(i)) {
         const hint = getTargetCharHint(options.mode, expected, index)
         recordedByPos.set(i, {
           index: typableDisplayIndices[i]!,
@@ -480,8 +496,19 @@ export function createTypingSession(
       }
     }
 
-    // 同步曾经出错或回改但后来修正的记录
-    for (let i = 0; i < nextChars.length; i++) {
+    if (nextFirstErrorPos !== -1) {
+      hadErrorByPos[nextFirstErrorPos] = true
+      if (prevChars[nextFirstErrorPos] !== nextChars[nextFirstErrorPos]) {
+        totalErrorEvents++
+        newlyIntroducedError = true
+      }
+      else if (nextChars.length > prevLen) {
+        newlyIntroducedError = true
+      }
+    }
+
+    // 同步曾经出错、回改或使用提示但后来修正的记录
+    for (let i = 0; i < recordLimit; i++) {
       const rec = recordedByPos.get(i)
       if (!rec)
         continue
@@ -489,6 +516,8 @@ export function createTypingSession(
         rec.hadError = true
       if (hadCorrectionByPos[i])
         rec.hadCorrection = true
+      if (usedHintByPos[i])
+        rec.usedHint = true
     }
 
     typedChars = nextChars
@@ -513,7 +542,7 @@ export function createTypingSession(
   }
 
   function markHintRevealed(): void {
-    const pos = Math.min(typedChars.length, totalTypableCount - 1)
+    const pos = Math.min(getCurrentTargetPos(), totalTypableCount - 1)
     if (pos >= 0)
       usedHintByPos[pos] = true
   }
@@ -630,8 +659,14 @@ export function createTypingSession(
         hadCorrection: r.hadCorrection,
       }))
 
-    const targetChar = activeTypablePos >= 0
-      ? (typableChars[activeTypablePos] ?? null)
+    const firstErrorPos = findFirstErrorPos(typedChars)
+    const hintTargetPos = isFinished
+      ? -1
+      : Math.min(firstErrorPos !== -1
+          ? firstErrorPos
+          : typedChars.length, totalTypableCount - 1)
+    const targetChar = hintTargetPos >= 0
+      ? (typableChars[hintTargetPos] ?? null)
       : null
     const targetHint = targetChar
       ? getTargetCharHint(options.mode, targetChar, index)
