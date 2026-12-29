@@ -1,9 +1,9 @@
-export type SchemeId = 'quanpin' | 'ziranma' | 'tiger'
+export type PracticeMode = 'pinyin' | 'shape'
 
-export const SCHEME_IDS = ['quanpin', 'ziranma', 'tiger'] as const
+export const PRACTICE_MODES = ['pinyin', 'shape'] as const
 
 /**
- * 全拼单字紧凑元组（public/data/pinyin-core.json）
+ * 拼音单字紧凑元组（public/data/pinyin-core.json）
  * [汉字, 按字频降序的合法拼音数组(ü 写作 v), 最大字频权重]
  */
 export type PinyinEntryTuple = [
@@ -24,14 +24,8 @@ export type TigerEntryTuple = [
   fullCode: string,
 ]
 
-export interface TigerSymbolEntry {
-  symbol: string
-  code: string
-}
-
 export interface TigerCoreFile {
   entries: TigerEntryTuple[]
-  fastSymbols: TigerSymbolEntry[]
 }
 
 export interface ArticleItem {
@@ -40,6 +34,17 @@ export interface ArticleItem {
   category: string
   content: string
   source?: string
+}
+
+export interface ArticleMeta {
+  id: string
+  title: string
+  category: string
+  source?: string
+  charCount: number
+  segmentCount: number
+  excerpt: string
+  chunk: string
 }
 
 export interface DictMeta {
@@ -56,20 +61,6 @@ export interface DictMeta {
     tigerFullChars: number
     tigerMultiCodeChars: number
     tigerCollisionGroups: number
-    tigerFastSymbols: number
     articles: number
   }
-}
-
-export interface ZiranmaResult {
-  primary: string
-  accepted: string[]
-  initialKey: string
-  finalKey: string
-}
-
-export interface ZiranmaKeyInfo {
-  key: string
-  initial?: string
-  finals: string[]
 }

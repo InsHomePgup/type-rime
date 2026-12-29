@@ -2,9 +2,8 @@
 import type { DictionaryIndex } from '@/engine/dictionary'
 import type { PresetOption } from '@/engine/scheme'
 import type { TigerRunMasteryDelta } from '@/engine/tiger-mastery'
-import type { ArticleItem, SchemeId } from '@/engine/types'
+import type { ArticleItem, ArticleMeta, PracticeMode } from '@/engine/types'
 import type { HintMode, TypingSession, TypingSnapshot } from '@/engine/typing-session'
-import type { ZiranmaRunMasteryDelta } from '@/engine/ziranma-mastery'
 import {
   ArrowRight,
   Check,
@@ -15,13 +14,13 @@ import {
   ListChecks,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
   Volume2,
   VolumeX,
 } from '@lucide/vue'
 import TigerPoolMasteryDialog from '@/components/TigerPoolMasteryDialog.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import {
   Select,
   SelectContent,
@@ -36,6 +35,7 @@ import {
   normalizeArticleForTyping,
   splitArticleIntoSegments,
 } from '@/engine/articles'
+import { loadArticleContent } from '@/engine/dictionary'
 import { DRILL_MASTERY_TARGET, isDrillMastered } from '@/engine/progress'
 import {
   buildDrillText,
@@ -43,33 +43,35 @@ import {
   getPresetOptions,
   getTigerPresetPool,
   getTigerPresetPoolSize,
-  SCHEME_META,
+  MODE_META,
 } from '@/engine/scheme'
-import { SCHEME_IDS } from '@/engine/types'
+import { PRACTICE_MODES } from '@/engine/types'
 import { createTypingSession } from '@/engine/typing-session'
 import { playCommitSound, playErrorSound, playKeyClick } from '@/lib/sound'
 import { useDrillProgressStore } from '@/stores/drill-progress'
 import { useTigerMasteryStore } from '@/stores/tiger-mastery'
-import { useZiranmaMasteryStore } from '@/stores/ziranma-mastery'
 
 const props = defineProps<{
   index: DictionaryIndex
-  articles: ArticleItem[]
+  articles: ArticleMeta[]
 }>()
 
 const settings = useSettingsStore()
 const articlesStore = useArticlesStore()
 const drillProgress = useDrillProgressStore()
 const tigerMastery = useTigerMasteryStore()
-const ziranmaMastery = useZiranmaMasteryStore()
-const router = useRouter()
 
-const HINT_OPTIONS: Array<{ id: HintMode, label: string }> = [
+const HINT_OPTIONS = computed<Array<{ id: HintMode, label: string }>>(() => [
   { id: 'full', label: '全显' },
-  { id: 'structure', label: '拆解·注音' },
+  {
+    id: 'structure',
+    label: settings.state.mode === 'shape'
+      ? '仅拆解'
+      : '首字母',
+  },
   { id: 'hesitate', label: '卡顿浮现' },
   { id: 'blind', label: '盲打' },
-]
+])
 
 const CHAR_COUNTS = [15, 30, 50, 100] as const
 
@@ -89,7 +91,6 @@ const lastRunBadge = ref<{
   mastered: boolean
 } | null>(null)
 const lastRunMasteryDelta = ref<TigerRunMasteryDelta | null>(null)
-const lastRunZiranmaDelta = ref<ZiranmaRunMasteryDelta | null>(null)
 const drillMasteryMeta = ref<{
   totalPoolSize: number
   remainingCount: number
@@ -101,15 +102,23 @@ const poolDialogOpen = ref(false)
 const poolDialogDirty = ref(false)
 const markedMasteredFlashChar = ref<string | null>(null)
 const activeArticleId = ref<string | null>(null)
+const activeArticleContent = ref('')
 const activeSegmentIndex = ref(0)
+let articleLoadSeq = 0
 const inputValue = ref('')
 const isComposing = ref(false)
 const compositionText = ref('')
 const isInputFocused = ref(false)
 const errorFlash = ref(false)
 const hintRevealedByHesitate = ref(false)
+const optionsOpen = ref(false)
+const optionsContainerRef = useTemplateRef<HTMLElement>('optionsContainerRef')
 const imeInputRef = useTemplateRef<HTMLInputElement>('imeInputRef')
 const activeCharRef = ref<HTMLElement | null>(null)
+
+onClickOutside(optionsContainerRef, () => {
+  optionsOpen.value = false
+})
 
 let hesitateTimer: ReturnType<typeof setTimeout> | null = null
 let tickTimer: ReturnType<typeof setInterval> | null = null
@@ -118,9 +127,9 @@ let markedFlashTimer: ReturnType<typeof setTimeout> | null = null
 const tigerValidCharSet = computed(() => new Set(props.index.tigerByChar.keys()))
 
 const activePoolInfo = computed(() => {
-  if (settings.state.scheme !== 'tiger' || isArticleMode.value)
+  if (settings.state.mode !== 'shape' || isArticleMode.value)
     return null
-  const id = activePresetId.value ?? settings.state.presetId
+  const id = activePresetId.value ?? settings.activePresetId
   if (!id || id.startsWith('article:'))
     return null
   return getTigerPresetPool(id, props.index, tigerMastery.records, tigerMastery.rules)
@@ -134,28 +143,28 @@ const activePoolStats = computed(() => {
 
 const isPoolCompleteAndSkipped = computed(() => {
   return Boolean(
-    settings.state.scheme === 'tiger'
+    settings.state.mode === 'shape'
     && !isArticleMode.value
     && drillMasteryMeta.value?.allMastered
     && !snapshot.value,
   )
 })
 
-const allArticles = computed(() => [
+const allArticles = computed<Array<ArticleMeta | ArticleItem>>(() => [
   ...articlesStore.customArticles,
   ...props.articles,
 ])
 
-const activeArticle = computed<ArticleItem | null>(() => {
+const activeArticle = computed<ArticleMeta | ArticleItem | null>(() => {
   if (!isArticleMode.value || !activeArticleId.value)
     return null
   return allArticles.value.find(item => item.id === activeArticleId.value) ?? null
 })
 
 const articleSegments = computed(() => {
-  if (!activeArticle.value)
+  if (!activeArticleContent.value)
     return []
-  return splitArticleIntoSegments(activeArticle.value.content)
+  return splitArticleIntoSegments(activeArticleContent.value)
 })
 
 const hasMultipleSegments = computed(() => articleSegments.value.length > 1)
@@ -164,7 +173,7 @@ const hasNextSegment = computed(() => isSegmentedActive.value && activeSegmentIn
 const isArticleLastSegmentFinished = computed(() => Boolean(isSegmentedActive.value && snapshot.value?.isFinished && !hasNextSegment.value))
 
 const presetOptions = computed(() => {
-  const options = getPresetOptions(settings.state.scheme, allArticles.value)
+  const options = getPresetOptions(settings.state.mode, allArticles.value)
   return options.map((opt) => {
     if (!opt.isArticle)
       return opt
@@ -199,7 +208,7 @@ const hasPresetGroups = computed(() => {
 })
 
 const nextTigerChunk = computed(() => {
-  if (settings.state.scheme !== 'tiger' || !activePresetId.value)
+  if (settings.state.mode !== 'shape' || !activePresetId.value)
     return null
   return getNextTigerChunkPresetId(activePresetId.value)
 })
@@ -212,10 +221,10 @@ const shouldDimChrome = computed(() => settings.state.zenMode && isActivelyTypin
 
 const textSizeClass = computed(() => {
   if (settings.state.fontSize === 'md')
-    return 'text-2xl leading-[2.15] tracking-[0.05em]'
+    return 'text-xl leading-[2.1] tracking-[0.04em] sm:text-2xl sm:leading-[2.15] sm:tracking-[0.05em]'
   if (settings.state.fontSize === 'xl')
-    return 'text-[34px] leading-[2.2] tracking-[0.06em]'
-  return 'text-[28px] leading-[2.15] tracking-[0.06em]'
+    return 'text-[28px] leading-[2.2] tracking-[0.06em] sm:text-[36px]'
+  return 'text-2xl leading-[2.15] tracking-[0.05em] sm:text-[30px] sm:tracking-[0.06em]'
 })
 
 const showHintBody = computed(() => {
@@ -320,14 +329,13 @@ function startSession(
   hasRecordedMasteryCurrentRun.value = false
   lastRunBadge.value = null
   lastRunMasteryDelta.value = null
-  lastRunZiranmaDelta.value = null
   markedMasteredFlashChar.value = null
   inputValue.value = ''
   compositionText.value = ''
   isComposing.value = false
   errorFlash.value = false
   sessionRef.value = createTypingSession(text, props.index, {
-    scheme: settings.state.scheme,
+    mode: settings.state.mode,
     skipPunctuation: settings.state.skipPunctuation,
   })
   syncSnapshot()
@@ -340,7 +348,7 @@ function recordFinishedRunIfNeeded(): void {
   if (!snap || snap.completedCount === 0)
     return
 
-  if (settings.state.scheme === 'tiger' && !hasRecordedMasteryCurrentRun.value) {
+  if (settings.state.mode === 'shape' && !hasRecordedMasteryCurrentRun.value) {
     hasRecordedMasteryCurrentRun.value = true
     lastRunMasteryDelta.value = tigerMastery.recordSession(
       snap.records,
@@ -356,14 +364,6 @@ function recordFinishedRunIfNeeded(): void {
         allMastered: stats.remaining === 0,
       }
     }
-  }
-  else if (settings.state.scheme === 'ziranma' && !hasRecordedMasteryCurrentRun.value) {
-    hasRecordedMasteryCurrentRun.value = true
-    lastRunZiranmaDelta.value = ziranmaMastery.recordArticleSession(
-      snap.records,
-      props.index,
-      settings.state.hintMode,
-    )
   }
 
   const presetId = activePresetId.value
@@ -382,7 +382,7 @@ function recordFinishedRunIfNeeded(): void {
     return
 
   hasRecordedCurrentRun.value = true
-  const poolSize = settings.state.scheme === 'tiger'
+  const poolSize = settings.state.mode === 'shape'
     ? getTigerPresetPoolSize(presetId, props.index)
     : null
   const isFullPack = Boolean(poolSize && snap.completedCount >= poolSize)
@@ -403,19 +403,21 @@ function recordFinishedRunIfNeeded(): void {
 }
 
 function loadNewDrill(overrideIncludeMastered = false): void {
-  const validPreset = presetOptions.value.some(opt => opt.id === settings.state.presetId)
+  const reqSeq = ++articleLoadSeq
+  const validPreset = presetOptions.value.some(opt => opt.id === settings.activePresetId)
   if (!validPreset) {
     const fallback = presetOptions.value[0]?.id ?? 'article:freq-01'
-    settings.state.presetId = fallback
+    settings.activePresetId = fallback
   }
+  const requestedPresetId = settings.activePresetId
   const effectiveIncludeMastered = overrideIncludeMastered || forceIncludeMasteredOnce.value
   const drill = buildDrillText(
-    settings.state.scheme,
-    settings.state.presetId,
+    settings.state.mode,
+    requestedPresetId,
     settings.state.charCount,
     props.index,
-    allArticles.value,
-    settings.state.scheme === 'tiger'
+    allArticles.value.map(item => ({ id: item.id, title: item.title })),
+    settings.state.mode === 'shape'
       ? {
           masteryMap: tigerMastery.records,
           skipMastered: settings.state.skipMasteredChars && !effectiveIncludeMastered,
@@ -436,14 +438,16 @@ function loadNewDrill(overrideIncludeMastered = false): void {
     drillMasteryMeta.value = null
   }
 
-  if (settings.state.scheme === 'tiger' && !drill.isArticle && drill.allMastered && settings.state.skipMasteredChars && !effectiveIncludeMastered) {
+  if (settings.state.mode === 'shape' && !drill.isArticle && drill.allMastered && settings.state.skipMasteredChars && !effectiveIncludeMastered) {
     clearHesitateTimer()
     sessionRef.value = null
     snapshot.value = null
     currentText.value = ''
     currentTitle.value = drill.title
     isArticleMode.value = false
-    activePresetId.value = settings.state.presetId
+    activeArticleId.value = null
+    activeArticleContent.value = ''
+    activePresetId.value = requestedPresetId
     inputValue.value = ''
     compositionText.value = ''
     isComposing.value = false
@@ -453,8 +457,8 @@ function loadNewDrill(overrideIncludeMastered = false): void {
   }
 
   if (drill.isArticle) {
-    const resolvedId = settings.state.presetId.startsWith('article:')
-      ? settings.state.presetId.slice('article:'.length)
+    const resolvedId = requestedPresetId.startsWith('article:')
+      ? requestedPresetId.slice('article:'.length)
       : (allArticles.value[0]?.id ?? null)
     const found = resolvedId
       ? allArticles.value.find(item => item.id === resolvedId)
@@ -462,29 +466,36 @@ function loadNewDrill(overrideIncludeMastered = false): void {
     activeArticleId.value = found?.id ?? null
 
     if (found) {
-      const segments = splitArticleIntoSegments(found.content)
-      if (settings.state.articleSegmentMode === 'segment' && segments.length > 1) {
-        const progress = articlesStore.getProgress(found.id)
-        const completed = progress?.totalSegments === segments.length
-          ? progress.completedSegments
-          : []
-        const nextIdx = getNextUnfinishedSegmentIndex(segments.length, completed)
-        activeSegmentIndex.value = nextIdx
-        const seg = segments[nextIdx]!
-        startSession(seg.text, `${found.title} · 第 ${nextIdx + 1}/${segments.length} 段`, true, settings.state.presetId)
-        return
-      }
-      activeSegmentIndex.value = 0
-      startSession(normalizeArticleForTyping(found.content), found.title, true, settings.state.presetId)
+      void loadArticleContent(found).then((rawContent) => {
+        if (reqSeq !== articleLoadSeq)
+          return
+        const content = rawContent || '我们每天都在和文字打交道，保持节奏，稳就是快。'
+        activeArticleContent.value = content
+        const segments = splitArticleIntoSegments(content)
+        if (settings.state.articleSegmentMode === 'segment' && segments.length > 1) {
+          const progress = articlesStore.getProgress(found.id)
+          const completed = progress?.totalSegments === segments.length
+            ? progress.completedSegments
+            : []
+          const nextIdx = getNextUnfinishedSegmentIndex(segments.length, completed)
+          activeSegmentIndex.value = nextIdx
+          const seg = segments[nextIdx]!
+          startSession(seg.text, `${found.title} · 第 ${nextIdx + 1}/${segments.length} 段`, true, requestedPresetId)
+          return
+        }
+        activeSegmentIndex.value = 0
+        startSession(normalizeArticleForTyping(content), found.title, true, requestedPresetId)
+      })
       return
     }
   }
   else {
     activeArticleId.value = null
+    activeArticleContent.value = ''
     activeSegmentIndex.value = 0
   }
 
-  startSession(drill.text, drill.title, drill.isArticle, settings.state.presetId)
+  startSession(drill.text, drill.title, drill.isArticle, requestedPresetId)
 }
 
 function goToArticleSegment(index: number): void {
@@ -499,12 +510,12 @@ function goToArticleSegment(index: number): void {
     settings.state.articleSegmentMode = 'segment'
   }
   const seg = segments[clamped]!
-  startSession(seg.text, `${article.title} · 第 ${clamped + 1}/${segments.length} 段`, true, settings.state.presetId)
+  startSession(seg.text, `${article.title} · 第 ${clamped + 1}/${segments.length} 段`, true, settings.activePresetId)
 }
 
 function toggleArticleSegmentMode(): void {
   const article = activeArticle.value
-  if (!article)
+  if (!article || !activeArticleContent.value)
     return
   settings.state.articleSegmentMode = settings.state.articleSegmentMode === 'segment'
     ? 'full'
@@ -518,11 +529,11 @@ function toggleArticleSegmentMode(): void {
     const nextIdx = getNextUnfinishedSegmentIndex(segments.length, completed)
     activeSegmentIndex.value = nextIdx
     const seg = segments[nextIdx]!
-    startSession(seg.text, `${article.title} · 第 ${nextIdx + 1}/${segments.length} 段`, true, settings.state.presetId)
+    startSession(seg.text, `${article.title} · 第 ${nextIdx + 1}/${segments.length} 段`, true, settings.activePresetId)
   }
   else {
     activeSegmentIndex.value = 0
-    startSession(normalizeArticleForTyping(article.content), article.title, true, settings.state.presetId)
+    startSession(normalizeArticleForTyping(activeArticleContent.value), article.title, true, settings.activePresetId)
   }
 }
 
@@ -552,7 +563,7 @@ function onPoolDialogOpenChange(open: boolean): void {
   poolDialogOpen.value = open
   if (!open && poolDialogDirty.value) {
     poolDialogDirty.value = false
-    if (!isActivelyTyping.value && settings.state.scheme === 'tiger' && !isArticleMode.value) {
+    if (!isActivelyTyping.value && settings.state.mode === 'shape' && !isArticleMode.value) {
       loadNewDrill()
     }
   }
@@ -560,7 +571,7 @@ function onPoolDialogOpenChange(open: boolean): void {
 
 function markCurrentCharMastered(): void {
   const ch = snapshot.value?.targetChar
-  if (!ch || settings.state.scheme !== 'tiger')
+  if (!ch || settings.state.mode !== 'shape')
     return
   tigerMastery.setManualState(ch, 'mastered')
   markedMasteredFlashChar.value = ch
@@ -578,14 +589,14 @@ function loadNextDrill(): void {
     return
   }
   if (isArticleMode.value && allArticles.value.length > 1) {
-    const currentId = settings.state.presetId.startsWith('article:')
-      ? settings.state.presetId.slice('article:'.length)
+    const currentId = settings.activePresetId.startsWith('article:')
+      ? settings.activePresetId.slice('article:'.length)
       : ''
     const idx = allArticles.value.findIndex(item => item.id === currentId)
     const nextArticle = allArticles.value[(idx + 1) % allArticles.value.length]!
     const nextPresetId = `article:${nextArticle.id}`
-    if (settings.state.presetId !== nextPresetId) {
-      settings.state.presetId = nextPresetId
+    if (settings.activePresetId !== nextPresetId) {
+      settings.activePresetId = nextPresetId
       return
     }
   }
@@ -595,7 +606,7 @@ function loadNextDrill(): void {
 function goToNextTigerChunk(): void {
   if (!nextTigerChunk.value)
     return
-  settings.state.presetId = nextTigerChunk.value.id
+  settings.state.shapePresetId = nextTigerChunk.value.id
 }
 
 function restartCurrent(): void {
@@ -622,21 +633,10 @@ function practiceWeakChars(): void {
   startSession(repeated.join(''), '本轮错慢字强化', false, null)
 }
 
-function switchScheme(scheme: SchemeId): void {
-  if (settings.state.scheme === scheme)
+function switchMode(mode: PracticeMode): void {
+  if (settings.state.mode === mode)
     return
-  settings.state.scheme = scheme
-  const nextOptions = getPresetOptions(scheme, allArticles.value)
-  const valid = nextOptions.some(opt => opt.id === settings.state.presetId)
-  if (!valid) {
-    const nextPreset = scheme === 'tiger'
-      ? 'tiger-front-1'
-      : (nextOptions[0]?.id ?? 'article:freq-01')
-    settings.state.presetId = nextPreset
-    // presetId 变更会自动触发 watch 调用 loadNewDrill
-    return
-  }
-  loadNewDrill()
+  settings.state.mode = mode
 }
 
 function forceFinishRun(): void {
@@ -735,6 +735,10 @@ function onInput(e: Event): void {
 }
 
 function onGlobalKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && optionsOpen.value) {
+    optionsOpen.value = false
+    return
+  }
   if (poolDialogOpen.value)
     return
   if (e.key === 'F4') {
@@ -763,7 +767,10 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   }
 }
 
-watch(() => settings.state.presetId, () => {
+watch([
+  () => settings.state.mode,
+  () => settings.activePresetId,
+], () => {
   forceIncludeMasteredOnce.value = false
   loadNewDrill()
 })
@@ -794,271 +801,354 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-5">
-    <!-- Top Control Bar -->
+  <div class="flex flex-col gap-3.5 sm:gap-5">
+    <!-- Compact Top Control Bar (Single row on Mobile) -->
     <div
-      class="flex flex-wrap gap-3 transition-opacity duration-200 items-center justify-between"
-      :class="shouldDimChrome ? 'opacity-30 hover:opacity-100' : 'opacity-100'"
+      class="flex flex-col gap-2 transition-opacity duration-200"
+      :class="shouldDimChrome ? 'opacity-25 hover:opacity-100' : 'opacity-100'"
     >
-      <!-- Scheme switcher (for hints & drill pools) -->
-      <div class="p-1 border rounded-xl bg-muted/50 flex gap-1 items-center">
-        <button
-          v-for="id in SCHEME_IDS"
-          :key="id"
-          type="button"
-          class="text-xs font-medium px-3 py-1.5 rounded-lg transition-all sm:text-sm"
-          :class="settings.state.scheme === id
-            ? 'bg-background text-foreground shadow-sm'
-            : 'text-muted-foreground hover:text-foreground'"
-          @click="switchScheme(id)"
-        >
-          {{ SCHEME_META[id].shortLabel }}
-        </button>
-      </div>
+      <div class="flex gap-2 items-center justify-between">
+        <!-- Left: Mode switch + Content selector -->
+        <div class="flex flex-1 gap-2 min-w-0 items-center">
+          <div class="p-0.5 border border-border/80 rounded-full bg-muted/65 flex shrink-0 gap-0.5 items-center">
+            <button
+              v-for="id in PRACTICE_MODES"
+              :key="id"
+              type="button"
+              class="text-xs font-medium px-2.5 py-1.5 rounded-full transition-all sm:text-sm sm:px-3.5"
+              :class="settings.state.mode === id
+                ? 'bg-background text-foreground shadow-xs keycap-chip border-border/70'
+                : 'text-muted-foreground hover:text-foreground'"
+              @click="switchMode(id)"
+            >
+              {{ MODE_META[id].shortLabel }}
+            </button>
+          </div>
 
-      <!-- Preset & count -->
-      <div class="flex flex-wrap gap-2 items-center">
-        <Select v-model="settings.state.presetId">
-          <SelectTrigger class="text-xs h-9 w-56 sm:text-sm sm:w-64">
-            <SelectValue placeholder="选择练习内容" />
-          </SelectTrigger>
-          <SelectContent class="max-h-96">
-            <template v-if="hasPresetGroups">
-              <SelectGroup v-for="entry in groupedPresetOptions" :key="entry.group">
-                <SelectLabel v-if="entry.group" class="text-xs text-muted-foreground">
-                  {{ entry.group }}
-                </SelectLabel>
-                <SelectItem v-for="opt in entry.items" :key="opt.id" :value="opt.id">
+          <Select v-model="settings.activePresetId">
+            <SelectTrigger class="text-xs rounded-full bg-card flex-1 h-9 min-w-0 sm:text-sm sm:flex-none sm:w-60">
+              <SelectValue placeholder="选择练习内容" />
+            </SelectTrigger>
+            <SelectContent class="max-h-96">
+              <template v-if="hasPresetGroups">
+                <SelectGroup v-for="entry in groupedPresetOptions" :key="entry.group">
+                  <SelectLabel v-if="entry.group" class="text-xs text-muted-foreground">
+                    {{ entry.group }}
+                  </SelectLabel>
+                  <SelectItem v-for="opt in entry.items" :key="opt.id" :value="opt.id">
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectGroup>
+              </template>
+              <template v-else>
+                <SelectItem v-for="opt in presetOptions" :key="opt.id" :value="opt.id">
                   {{ opt.label }}
                 </SelectItem>
-              </SelectGroup>
-            </template>
-            <template v-else>
-              <SelectItem v-for="opt in presetOptions" :key="opt.id" :value="opt.id">
-                {{ opt.label }}
-              </SelectItem>
-            </template>
-          </SelectContent>
-        </Select>
-
-        <div v-if="!isArticleMode" class="p-0.5 border rounded-lg bg-muted/40 flex gap-0.5 items-center">
-          <button
-            v-for="n in CHAR_COUNTS"
-            :key="n"
-            type="button"
-            class="text-xs px-2.5 py-1 rounded-md transition-colors tabular-nums"
-            :class="settings.state.charCount === n
-              ? 'bg-background text-foreground font-medium shadow-sm'
-              : 'text-muted-foreground hover:text-foreground'"
-            @click="settings.state.charCount = n"
-          >
-            {{ n }}
-          </button>
+              </template>
+            </SelectContent>
+          </Select>
         </div>
 
-        <div v-else-if="hasMultipleSegments" class="flex flex-wrap gap-1.5 items-center">
-          <div
-            v-if="isSegmentedActive"
-            class="p-0.5 border rounded-lg bg-muted/40 flex gap-0.5 items-center"
-          >
-            <Button
-              variant="ghost"
-              size="icon"
-              class="size-7"
-              :disabled="activeSegmentIndex <= 0"
-              title="上一段"
-              @click="goToArticleSegment(activeSegmentIndex - 1)"
+        <!-- Right: Desktop quick hint pills + unified Options popover -->
+        <div class="flex shrink-0 gap-1.5 items-center">
+          <div class="p-0.5 border border-border/80 rounded-full bg-muted/65 gap-0.5 hidden items-center lg:flex">
+            <button
+              v-for="opt in HINT_OPTIONS"
+              :key="opt.id"
+              type="button"
+              class="text-xs px-2.5 py-1 rounded-full transition-colors"
+              :class="settings.state.hintMode === opt.id
+                ? 'bg-background text-foreground font-medium shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'"
+              @click="settings.state.hintMode = opt.id"
             >
-              <ChevronLeft class="size-3.5" />
-            </Button>
-            <span class="text-xs px-1.5 tabular-nums">
-              {{ activeSegmentIndex + 1 }} / {{ articleSegments.length }} 段
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              class="size-7"
-              :disabled="activeSegmentIndex + 1 >= articleSegments.length"
-              title="下一段"
-              @click="goToArticleSegment(activeSegmentIndex + 1)"
-            >
-              <ChevronRight class="size-3.5" />
-            </Button>
+              {{ opt.label }}
+            </button>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            class="text-xs h-8"
-            @click="toggleArticleSegmentMode"
+
+          <div
+            v-if="!isArticleMode"
+            class="p-0.5 border border-border/80 rounded-full bg-muted/65 gap-0.5 hidden items-center lg:flex"
           >
-            {{ settings.state.articleSegmentMode === 'segment' ? '自然分段' : '整篇连打' }}
-          </Button>
+            <button
+              v-for="n in CHAR_COUNTS"
+              :key="n"
+              type="button"
+              class="text-xs px-2 py-1 rounded-full transition-colors tabular-nums"
+              :class="settings.state.charCount === n
+                ? 'bg-background text-foreground font-medium shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'"
+              @click="settings.state.charCount = n"
+            >
+              {{ n }}
+            </button>
+          </div>
+
+          <div ref="optionsContainerRef" class="relative">
+            <Button
+              variant="outline"
+              size="sm"
+              class="keycap-press px-3 rounded-full bg-card h-9"
+              :class="optionsOpen ? 'border-primary/60 text-primary' : ''"
+              aria-label="练习选项"
+              @click="optionsOpen = !optionsOpen"
+            >
+              <SlidersHorizontal class="size-3.5" />
+              <span class="text-xs hidden sm:inline">选项</span>
+            </Button>
+
+            <!-- Collapsible Options Popover -->
+            <div
+              v-if="optionsOpen"
+              class="p-4 border border-border rounded-2xl bg-popover flex flex-col gap-3.5 w-[min(19rem,calc(100vw-1.75rem))] shadow-xl right-0 top-11 absolute z-40"
+            >
+              <div class="flex flex-col gap-1.5">
+                <span class="text-[11px] text-muted-foreground font-medium">提示档位</span>
+                <div class="gap-1.5 grid grid-cols-2">
+                  <button
+                    v-for="opt in HINT_OPTIONS"
+                    :key="`pop-${opt.id}`"
+                    type="button"
+                    class="text-xs px-2.5 py-2 border rounded-lg transition-colors"
+                    :class="settings.state.hintMode === opt.id
+                      ? 'border-primary/60 bg-primary/10 text-primary font-medium'
+                      : 'bg-background text-muted-foreground hover:text-foreground'"
+                    @click="settings.state.hintMode = opt.id"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="!isArticleMode" class="flex flex-col gap-1.5">
+                <span class="text-[11px] text-muted-foreground font-medium">每轮字数</span>
+                <div class="gap-1.5 grid grid-cols-4">
+                  <button
+                    v-for="n in CHAR_COUNTS"
+                    :key="`pop-${n}`"
+                    type="button"
+                    class="text-xs py-1.5 border rounded-lg transition-colors tabular-nums"
+                    :class="settings.state.charCount === n
+                      ? 'border-primary/60 bg-primary/10 text-primary font-medium'
+                      : 'bg-background text-muted-foreground hover:text-foreground'"
+                    @click="settings.state.charCount = n"
+                  >
+                    {{ n }}
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="hasMultipleSegments" class="flex items-center justify-between">
+                <span class="text-xs font-medium">文章模式</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  class="text-xs rounded-lg h-7"
+                  @click="toggleArticleSegmentMode"
+                >
+                  {{ settings.state.articleSegmentMode === 'segment' ? '自然分段' : '整篇连打' }}
+                </Button>
+              </div>
+
+              <div class="pt-2.5 border-t flex flex-col gap-2">
+                <div
+                  v-if="settings.state.mode === 'shape' && !isArticleMode"
+                  class="flex items-center justify-between"
+                >
+                  <span class="text-xs">跳过已会熟字</span>
+                  <Button
+                    :variant="settings.state.skipMasteredChars ? 'default' : 'outline'"
+                    size="sm"
+                    class="text-xs px-2.5 rounded-lg h-7"
+                    @click="toggleSkipMastered"
+                  >
+                    {{ settings.state.skipMasteredChars ? '已开启' : '已关闭' }}
+                  </Button>
+                </div>
+
+                <div class="flex items-center justify-between">
+                  <span class="text-xs">忽略标点符号</span>
+                  <Button
+                    :variant="settings.state.skipPunctuation ? 'default' : 'outline'"
+                    size="sm"
+                    class="text-xs px-2.5 rounded-lg h-7"
+                    @click="settings.state.skipPunctuation = !settings.state.skipPunctuation"
+                  >
+                    {{ settings.state.skipPunctuation ? '已开启' : '已关闭' }}
+                  </Button>
+                </div>
+
+                <div class="flex items-center justify-between">
+                  <span class="text-xs flex gap-1.5 items-center">
+                    <Volume2 v-if="settings.state.keySound" class="text-primary size-3.5" />
+                    <VolumeX v-else class="text-muted-foreground size-3.5" />
+                    按键音效
+                  </span>
+                  <Button
+                    :variant="settings.state.keySound ? 'default' : 'outline'"
+                    size="sm"
+                    class="text-xs px-2.5 rounded-lg h-7"
+                    @click="settings.state.keySound = !settings.state.keySound"
+                  >
+                    {{ settings.state.keySound ? '已开启' : '已关闭' }}
+                  </Button>
+                </div>
+
+                <div class="flex items-center justify-between">
+                  <span class="text-xs flex gap-1.5 items-center">
+                    <Eye class="size-3.5" :class="settings.state.zenMode ? 'text-primary' : 'text-muted-foreground'" />
+                    专注禅模式
+                  </span>
+                  <Button
+                    :variant="settings.state.zenMode ? 'default' : 'outline'"
+                    size="sm"
+                    class="text-xs px-2.5 rounded-lg h-7"
+                    @click="settings.state.zenMode = !settings.state.zenMode"
+                  >
+                    {{ settings.state.zenMode ? '已开启' : '已关闭' }}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <!-- Hint & quick toggles -->
-      <div class="flex flex-wrap gap-2 items-center">
-        <div class="p-0.5 border rounded-lg bg-muted/40 flex gap-0.5 items-center">
-          <button
-            v-for="opt in HINT_OPTIONS"
-            :key="opt.id"
-            type="button"
-            class="text-xs px-2.5 py-1 rounded-md transition-colors"
-            :class="settings.state.hintMode === opt.id
-              ? 'bg-background text-foreground font-medium shadow-sm'
-              : 'text-muted-foreground hover:text-foreground'"
-            @click="settings.state.hintMode = opt.id"
-          >
-            {{ opt.label }}
-          </button>
-        </div>
-
-        <Button
-          v-if="settings.state.scheme === 'tiger' && !isArticleMode"
-          :variant="settings.state.skipMasteredChars ? 'secondary' : 'outline'"
-          size="sm"
-          class="text-xs h-8"
-          title="开启后自动跳过已掌握的熟字，优先练薄弱字与未练字"
-          @click="toggleSkipMastered"
-        >
-          {{ settings.state.skipMasteredChars ? '跳过熟字' : '包含熟字' }}
-        </Button>
-
-        <Button
-          :variant="settings.state.skipPunctuation ? 'secondary' : 'outline'"
-          size="sm"
-          class="text-xs h-8"
-          @click="settings.state.skipPunctuation = !settings.state.skipPunctuation"
-        >
-          {{ settings.state.skipPunctuation ? '忽略标点' : '包含标点' }}
-        </Button>
-
-        <div class="flex gap-0.5 items-center">
+      <!-- Compact segment pager when reading multi-segment article -->
+      <div v-if="hasMultipleSegments && isSegmentedActive" class="flex gap-2 items-center justify-between">
+        <div class="p-0.5 border border-border/70 rounded-full bg-card flex gap-0.5 items-center">
           <Button
             variant="ghost"
             size="icon"
-            class="size-8"
-            :class="settings.state.keySound ? 'text-primary' : 'text-muted-foreground'"
-            title="按键音效"
-            @click="settings.state.keySound = !settings.state.keySound"
+            class="rounded-full size-7"
+            :disabled="activeSegmentIndex <= 0"
+            title="上一段"
+            @click="goToArticleSegment(activeSegmentIndex - 1)"
           >
-            <Volume2 v-if="settings.state.keySound" class="size-4" />
-            <VolumeX v-else class="size-4" />
+            <ChevronLeft class="size-3.5" />
           </Button>
+          <span class="text-xs px-2 tabular-nums">
+            第 {{ activeSegmentIndex + 1 }} / {{ articleSegments.length }} 段
+          </span>
           <Button
             variant="ghost"
             size="icon"
-            class="size-8"
-            :class="settings.state.zenMode ? 'text-primary' : 'text-muted-foreground'"
-            title="专注禅模式"
-            @click="settings.state.zenMode = !settings.state.zenMode"
+            class="rounded-full size-7"
+            :disabled="activeSegmentIndex + 1 >= articleSegments.length"
+            title="下一段"
+            @click="goToArticleSegment(activeSegmentIndex + 1)"
           >
-            <Eye class="size-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            class="size-8"
-            title="重打本组 (F4)"
-            @click="restartCurrent"
-          >
-            <RotateCcw class="size-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            class="size-8"
-            :title="isArticleMode ? '下一篇文章 (F5)' : '换一组新内容 (F5)'"
-            @click="loadNextDrill"
-          >
-            <RefreshCw class="size-4" />
+            <ChevronRight class="size-3.5" />
           </Button>
         </div>
+
+        <button
+          type="button"
+          class="text-xs text-muted-foreground transition-colors hover:text-foreground"
+          @click="toggleArticleSegmentMode"
+        >
+          切换整篇连打
+        </button>
       </div>
     </div>
 
-    <!-- Live Metrics Bar -->
-    <div v-if="snapshot" class="px-1 flex flex-wrap gap-6 items-baseline justify-between">
-      <div class="flex flex-wrap gap-6 items-baseline">
-        <div class="flex gap-1.5 items-baseline">
-          <span class="text-2xl text-primary font-semibold tabular-nums">{{ snapshot.cpm }}</span>
-          <span class="text-xs text-muted-foreground">字/分</span>
+    <!-- Live Metrics Bar: Desktop spacious & Mobile ultra-compact -->
+    <div v-if="snapshot" class="px-0.5">
+      <!-- Mobile single-line telemetry -->
+      <div class="flex gap-2 items-center justify-between sm:hidden">
+        <div class="flex gap-3 min-w-0 items-baseline tabular-nums">
+          <span class="text-sm text-primary font-semibold">
+            {{ snapshot.cpm }}<span class="text-[10px] text-muted-foreground font-normal ml-0.5">字/分</span>
+          </span>
+          <span class="text-xs font-medium">{{ snapshot.accuracy }}%</span>
+          <span class="text-xs text-muted-foreground">
+            {{ snapshot.completedCount }}/{{ snapshot.totalTypableCount }}
+          </span>
+          <span class="text-xs text-muted-foreground">{{ formatElapsed }}</span>
         </div>
-        <div class="flex gap-1.5 items-baseline">
-          <span class="text-xl font-medium tabular-nums">{{ snapshot.kps }}</span>
-          <span class="text-xs text-muted-foreground">击键/秒</span>
-        </div>
-        <div class="flex gap-1.5 items-baseline">
-          <span class="text-xl font-medium tabular-nums">{{ snapshot.avgCodeLength }}</span>
-          <span class="text-xs text-muted-foreground">码长</span>
-        </div>
-        <div class="flex gap-1.5 items-baseline">
-          <span class="text-xl font-medium tabular-nums">{{ snapshot.accuracy }}%</span>
-          <span class="text-xs text-muted-foreground">准确率</span>
-        </div>
-        <div class="flex gap-1.5 items-baseline">
-          <span class="text-xl font-medium tabular-nums">{{ snapshot.backspaceCount }}</span>
-          <span class="text-xs text-muted-foreground">回改</span>
-        </div>
-        <span class="text-sm text-muted-foreground tabular-nums">
-          {{ snapshot.completedCount }} / {{ snapshot.totalTypableCount }} · {{ formatElapsed }}
-        </span>
-      </div>
 
-      <div class="flex flex-wrap gap-2 items-center">
         <button
-          v-if="settings.state.scheme === 'tiger' && !isArticleMode && activePoolStats && activePoolStats.total > 0"
+          v-if="settings.state.mode === 'shape' && !isArticleMode && activePoolStats && activePoolStats.total > 0"
           type="button"
-          class="text-xs text-muted-foreground px-2.5 py-1 border rounded-full bg-background flex gap-1.5 transition-colors items-center tabular-nums hover:text-foreground hover:border-primary/50"
-          title="点击查看并管理本池熟字"
+          class="text-[11px] text-muted-foreground px-2 py-0.5 border rounded-full bg-card flex shrink-0 gap-1 items-center tabular-nums"
           @click="openPoolMasteryDialog"
         >
-          <ListChecks class="text-primary size-3.5" />
-          <span>已会 {{ activePoolStats.mastered }}/{{ activePoolStats.total }}</span>
-          <span class="text-muted-foreground/70">· 剩 {{ activePoolStats.remaining }}</span>
+          <ListChecks class="text-primary size-3" />
+          <span>{{ activePoolStats.mastered }}/{{ activePoolStats.total }}</span>
         </button>
-
-        <Badge variant="secondary" class="text-xs">
-          {{ currentTitle }}
-        </Badge>
       </div>
-    </div>
 
-    <!-- Thin progress line -->
-    <div v-if="snapshot && !snapshot.isFinished" class="rounded-full bg-muted h-1 overflow-hidden">
-      <div
-        class="bg-primary h-full transition-all duration-150"
-        :style="{ width: `${progressPercent}%` }"
-      />
+      <!-- Desktop telemetry -->
+      <div class="gap-4 hidden items-baseline justify-between sm:flex">
+        <div class="flex flex-wrap gap-6 items-baseline">
+          <div class="flex gap-1.5 items-baseline">
+            <span class="text-3xl text-primary tracking-tight font-semibold tabular-nums">{{ snapshot.cpm }}</span>
+            <span class="text-xs text-muted-foreground">字/分</span>
+          </div>
+          <div class="flex gap-1 items-baseline">
+            <span class="text-lg font-medium tabular-nums">{{ snapshot.kps }}</span>
+            <span class="text-xs text-muted-foreground">击键/秒</span>
+          </div>
+          <div class="flex gap-1 items-baseline">
+            <span class="text-lg font-medium tabular-nums">{{ snapshot.avgCodeLength }}</span>
+            <span class="text-xs text-muted-foreground">码长</span>
+          </div>
+          <div class="flex gap-1 items-baseline">
+            <span class="text-lg font-medium tabular-nums">{{ snapshot.accuracy }}%</span>
+            <span class="text-xs text-muted-foreground">准确率</span>
+          </div>
+          <div class="flex gap-1 items-baseline">
+            <span class="text-lg font-medium tabular-nums">{{ snapshot.backspaceCount }}</span>
+            <span class="text-xs text-muted-foreground">回改</span>
+          </div>
+          <span class="text-xs text-muted-foreground tabular-nums">
+            {{ snapshot.completedCount }} / {{ snapshot.totalTypableCount }} · {{ formatElapsed }}
+          </span>
+        </div>
+
+        <div class="flex flex-wrap gap-2 items-center">
+          <button
+            v-if="settings.state.mode === 'shape' && !isArticleMode && activePoolStats && activePoolStats.total > 0"
+            type="button"
+            class="keycap-press text-xs text-muted-foreground px-2.5 py-1 border rounded-full bg-card flex gap-1.5 transition-colors items-center tabular-nums hover:text-foreground hover:border-primary/50"
+            title="点击查看并管理本池熟字"
+            @click="openPoolMasteryDialog"
+          >
+            <ListChecks class="text-primary size-3.5" />
+            <span>已会 {{ activePoolStats.mastered }}/{{ activePoolStats.total }}</span>
+            <span class="text-muted-foreground/70">· 剩 {{ activePoolStats.remaining }}</span>
+          </button>
+
+          <Badge variant="secondary" class="text-xs font-normal rounded-full">
+            {{ currentTitle }}
+          </Badge>
+        </div>
+      </div>
     </div>
 
     <!-- Empty / All-Mastered State Card -->
-    <Card v-if="isPoolCompleteAndSkipped" class="border shadow-sm">
-      <CardContent class="px-6 py-12 text-center flex flex-col gap-4 items-center">
+    <div v-if="isPoolCompleteAndSkipped" class="typing-stage-surface border rounded-2xl">
+      <div class="px-5 py-12 text-center flex flex-col gap-4 items-center sm:px-8 sm:py-16">
         <div class="text-emerald-600 rounded-full bg-emerald-500/12 flex size-12 items-center justify-center dark:text-emerald-400">
           <CheckCircle2 class="size-6" />
         </div>
         <div class="flex flex-col gap-1.5">
           <h3 class="text-lg font-semibold">
             <template v-if="activePresetId === 'tiger-weak' && (drillMasteryMeta?.totalPoolSize ?? 0) === 0">
-              目前没有累计薄弱生字
+              暂无薄弱字
             </template>
             <template v-else>
-              「{{ currentTitle }}」已全部掌握
+              「{{ currentTitle }}」已标熟
             </template>
           </h3>
-          <p class="text-sm text-muted-foreground max-w-md">
-            <template v-if="activePresetId === 'tiger-weak' && (drillMasteryMeta?.totalPoolSize ?? 0) === 0">
-              太棒了！你在练习中出错或思考超阈值的字会自动收录到这里。
-            </template>
-            <template v-else>
-              本池 {{ drillMasteryMeta?.totalPoolSize ?? 0 }} 个字已全部标熟，已为你自动跳过。你可以直接进入下一包，或选择全量复习巩固。
-            </template>
+          <p v-if="!(activePresetId === 'tiger-weak' && (drillMasteryMeta?.totalPoolSize ?? 0) === 0)" class="text-sm text-muted-foreground">
+            本池 {{ drillMasteryMeta?.totalPoolSize ?? 0 }} 字
           </p>
         </div>
-        <div class="mt-2 flex flex-wrap gap-3 items-center justify-center">
+        <div class="mt-2 flex flex-wrap gap-2.5 items-center justify-center">
           <Button
             v-if="nextTigerChunk"
+            class="keycap-press"
             @click="goToNextTigerChunk"
           >
             进入下一包：{{ nextTigerChunk.label }}
@@ -1066,7 +1156,8 @@ onUnmounted(() => {
           </Button>
           <Button
             v-if="activePresetId === 'tiger-weak' && (drillMasteryMeta?.totalPoolSize ?? 0) === 0"
-            @click="settings.state.presetId = 'tiger-front-1'"
+            class="keycap-press"
+            @click="settings.state.shapePresetId = 'tiger-front-1'"
           >
             前往前 500 第 1 组
             <ArrowRight class="ml-1 size-3.5" />
@@ -1074,6 +1165,7 @@ onUnmounted(() => {
           <Button
             v-if="(drillMasteryMeta?.totalPoolSize ?? 0) > 0"
             :variant="nextTigerChunk ? 'outline' : 'default'"
+            class="keycap-press"
             @click="reviewFullPoolOnce"
           >
             全量复习本组（含熟字）
@@ -1081,34 +1173,43 @@ onUnmounted(() => {
           <Button
             v-if="activePoolInfo && activePoolInfo.pool.length > 0"
             variant="outline"
+            class="keycap-press"
             @click="openPoolMasteryDialog"
           >
             管理本池熟字
           </Button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
 
-    <!-- Main Follow-Typing Card -->
-    <Card
+    <!-- Main Immersive Follow-Typing Stage -->
+    <div
       v-else-if="snapshot"
-      class="border shadow-sm transition-colors overflow-hidden"
-      :class="errorFlash ? 'border-destructive/70 bg-destructive/5' : ''"
+      class="typing-stage-surface border rounded-2xl transition-colors overflow-hidden"
+      :class="errorFlash ? 'border-destructive/70' : ''"
       @click="focusInput"
     >
+      <!-- Integrated 2px Progress Line -->
+      <div class="bg-muted/60 h-[3px] w-full overflow-hidden">
+        <div
+          class="bg-primary h-full transition-all duration-150"
+          :style="{ width: `${snapshot.isFinished ? 100 : progressPercent}%` }"
+        />
+      </div>
+
       <!-- Fixed-height Reference Hint Header -->
-      <div class="px-5 py-2.5 border-b bg-muted/25 flex flex-wrap gap-3 min-h-14 items-center justify-between">
-        <div class="flex flex-wrap gap-2.5 min-h-8 items-center">
+      <div class="px-4 py-2.5 border-b border-border/70 bg-muted/20 flex flex-wrap gap-2 min-h-[3.25rem] items-center justify-between sm:px-6 sm:py-3">
+        <div class="flex flex-wrap gap-2 min-h-8 items-center">
           <template v-if="snapshot.targetHint && !snapshot.isFinished">
-            <span class="text-lg leading-none font-semibold px-2 py-1 border rounded-md bg-background">
+            <span class="keycap-chip text-lg leading-none font-semibold px-2.5 py-1.5 rounded-lg">
               {{ snapshot.targetChar }}
             </span>
 
             <Button
-              v-if="settings.state.scheme === 'tiger' && snapshot.targetChar"
+              v-if="settings.state.mode === 'shape' && snapshot.targetChar"
               variant="ghost"
               size="sm"
-              class="text-xs px-2 h-7"
+              class="text-xs px-2 rounded-lg h-7"
               :class="markedMasteredFlashChar === snapshot.targetChar || tigerMastery.isMastered(snapshot.targetChar)
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : 'text-muted-foreground hover:text-foreground'"
@@ -1119,65 +1220,51 @@ onUnmounted(() => {
               {{ markedMasteredFlashChar === snapshot.targetChar ? '已标熟' : (tigerMastery.isMastered(snapshot.targetChar) ? '熟字' : '标熟') }}
             </Button>
 
-            <span
-              v-if="settings.state.scheme === 'tiger' && settings.state.hintMode === 'full' && settings.state.skipMasteredChars"
-              class="text-[11px] text-amber-600/90 dark:text-amber-400/90"
-            >
-              全显模式不自动标熟
-            </span>
-
             <template v-if="showHintBody">
-              <template v-if="settings.state.scheme === 'tiger'">
+              <template v-if="settings.state.mode === 'shape'">
                 <span v-if="snapshot.targetHint.tigerRoots" class="text-sm text-foreground/90 tracking-wide">
                   {{ snapshot.targetHint.tigerRoots }}
                 </span>
-                <span v-if="showCodeText" class="text-sm font-mono flex items-center">
+                <span v-if="showCodeText" class="keycap-chip text-xs font-mono px-2 py-1 rounded-md inline-flex items-center sm:text-sm">
                   <span class="text-primary font-semibold">{{ snapshot.targetHint.primaryCode }}</span>
                   <span
                     v-if="snapshot.targetHint.tigerOmittedSuffix"
-                    class="text-muted-foreground/50"
+                    class="text-muted-foreground/55"
                     title="已省略尾码（出简不出全）"
                   >({{ snapshot.targetHint.tigerOmittedSuffix }})</span>
-                  <span
-                    v-if="snapshot.targetHint.selectorHint"
-                    class="text-xs text-amber-600 ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/10 dark:text-amber-400"
-                  >
-                    {{ snapshot.targetHint.selectorHint }} 选
-                  </span>
-                </span>
-              </template>
-
-              <template v-else-if="settings.state.scheme === 'ziranma'">
-                <span v-if="showCodeText" class="text-sm text-primary font-mono font-semibold">
-                  {{ snapshot.targetHint.primaryCode }}
-                </span>
-                <span class="text-xs text-muted-foreground font-mono">
-                  {{ snapshot.targetHint.pinyinDisplay }}
                 </span>
                 <span
                   v-if="showCodeText && snapshot.targetHint.selectorHint"
-                  class="text-xs text-amber-600 px-1.5 py-0.5 rounded bg-amber-500/10 dark:text-amber-400"
+                  class="text-[11px] text-amber-700 font-medium px-1.5 py-0.5 rounded-md bg-amber-500/12 dark:text-amber-300"
                 >
                   {{ snapshot.targetHint.selectorHint }} 选
                 </span>
               </template>
 
               <template v-else>
-                <span v-if="showCodeText" class="text-sm text-primary font-mono font-semibold">
+                <span v-if="showCodeText" class="keycap-chip text-xs text-primary font-mono font-semibold px-2.5 py-1 rounded-md sm:text-sm">
                   {{ snapshot.targetHint.pinyinDisplay }}
                 </span>
-                <span v-else class="text-xs text-muted-foreground font-mono">
+                <span v-else class="keycap-chip text-xs text-muted-foreground font-mono px-2 py-0.5 rounded-md">
                   首字母 {{ snapshot.targetHint.primaryCode[0]?.toUpperCase() }}
                 </span>
               </template>
             </template>
 
             <span v-else class="text-xs text-muted-foreground">
-              {{ settings.state.hintMode === 'blind' ? '盲打模式' : '卡顿或打错自动浮现编码提示' }}
+              {{ settings.state.hintMode === 'blind' ? '盲打模式' : '停顿或出错时浮现提示' }}
+            </span>
+
+            <span
+              v-if="settings.state.mode === 'shape' && settings.state.hintMode === 'full' && settings.state.skipMasteredChars"
+              class="text-[11px] text-amber-600/90 hidden dark:text-amber-400/90 md:inline"
+            >
+              · 全显不自动标熟
             </span>
           </template>
           <span v-else-if="snapshot.isFinished" class="text-sm text-primary font-medium">
-            {{ isArticleMode ? '本篇已完成！按 Enter 下一篇' : '本组已完成！按 Enter 再来一组' }}
+            {{ isArticleMode ? '本篇已完成！' : '本组已完成！' }}
+            <span class="text-xs text-muted-foreground font-normal hidden sm:inline">按 Enter 继续</span>
           </span>
         </div>
 
@@ -1187,7 +1274,7 @@ onUnmounted(() => {
             v-if="isAtEndWithErrors"
             class="text-xs text-destructive font-medium"
           >
-            还有 {{ snapshot.errorCount }} 处错字，退格修正即可结算
+            还有 {{ snapshot.errorCount }} 处错字
           </span>
           <Button
             v-if="isAtEndWithErrors"
@@ -1199,22 +1286,22 @@ onUnmounted(() => {
             直接结算
           </Button>
           <Badge v-else-if="isComposing && compositionText" variant="secondary" class="text-xs font-mono">
-            拼写：{{ compositionText }}
+            {{ compositionText }}
           </Badge>
           <span v-else-if="!isInputFocused && !snapshot.isFinished" class="text-xs text-amber-600 dark:text-amber-400">
-            点击下方区域继续输入
+            点击输入区开始
           </span>
-          <span v-else-if="!snapshot.isFinished" class="text-xs text-muted-foreground">
-            使用系统输入法跟打 · F4 重打 · F5 换组
+          <span v-else-if="!snapshot.isFinished" class="text-[11px] text-muted-foreground hidden md:inline">
+            F4 重打 · F5 换组
           </span>
         </div>
       </div>
 
       <!-- Follow-Typing Display Stream -->
-      <CardContent class="px-6 py-8 sm:px-8 sm:py-10">
+      <div class="px-4 py-5 sm:px-8 sm:py-9">
         <div
           v-if="!snapshot.isFinished"
-          class="font-sans pr-1 max-h-[22rem] cursor-text select-none overflow-y-auto"
+          class="font-sans pr-1 max-h-[34dvh] cursor-text select-none overflow-y-auto sm:max-h-[22rem]"
           :class="textSizeClass"
         >
           <span
@@ -1223,11 +1310,11 @@ onUnmounted(() => {
             :ref="cell.status === 'active' ? setActiveCharEl : undefined"
             class="px-0.5 rounded-md inline-flex flex-col transition-colors duration-75 items-center relative"
             :class="{
-              'bg-primary/14 text-foreground border-b-2 border-primary': cell.status === 'active',
-              'text-emerald-600 dark:text-emerald-400': cell.status === 'correct',
+              'typing-caret-cell bg-primary/12 text-foreground': cell.status === 'active',
+              'text-emerald-700 dark:text-emerald-400': cell.status === 'correct',
               'bg-destructive/15 text-destructive': cell.status === 'error',
               'text-muted-foreground/35': cell.status === 'skipped',
-              'text-foreground/75': cell.status === 'pending',
+              'text-foreground/78': cell.status === 'pending',
             }"
             :title="cell.status === 'error' ? `应输入「${cell.char}」，实际输入「${cell.typedChar}」` : undefined"
           >
@@ -1241,66 +1328,56 @@ onUnmounted(() => {
           </span>
         </div>
 
-        <!-- Finished Summary -->
-        <div v-else class="py-4 flex flex-col gap-6">
-          <div class="gap-4 grid lg:grid-cols-5 sm:grid-cols-2">
-            <div class="p-4 border rounded-xl bg-muted/30">
+        <!-- Finished Summary (Primary hero + secondary compact grid) -->
+        <div v-else class="py-1 flex flex-col gap-5 sm:py-2 sm:gap-6">
+          <div class="gap-3 grid grid-cols-2 sm:gap-3.5 lg:grid-cols-6">
+            <div class="p-4 border border-primary/25 rounded-2xl bg-primary/6 col-span-1 lg:col-span-2">
               <div class="text-xs text-muted-foreground">
                 平均速度
               </div>
-              <div class="text-3xl text-primary font-bold mt-1 tabular-nums">
+              <div class="text-3xl text-primary tracking-tight font-bold mt-1 tabular-nums sm:text-4xl">
                 {{ snapshot.cpm }}
                 <span class="text-xs text-muted-foreground font-normal">字/分</span>
               </div>
             </div>
-            <div class="p-4 border rounded-xl bg-muted/30">
-              <div class="text-xs text-muted-foreground">
-                平均击键
-              </div>
-              <div class="text-3xl font-bold mt-1 tabular-nums">
-                {{ snapshot.kps }}
-                <span class="text-xs text-muted-foreground font-normal">键/秒</span>
-              </div>
-            </div>
-            <div class="p-4 border rounded-xl bg-muted/30">
-              <div class="text-xs text-muted-foreground">
-                平均码长
-              </div>
-              <div class="text-3xl font-bold mt-1 tabular-nums">
-                {{ snapshot.avgCodeLength }}
-              </div>
-            </div>
-            <div class="p-4 border rounded-xl bg-muted/30">
+            <div class="p-4 border rounded-2xl bg-muted/30 col-span-1 lg:col-span-2">
               <div class="text-xs text-muted-foreground">
                 准确率
               </div>
-              <div class="text-3xl font-bold mt-1 tabular-nums">
-                {{ snapshot.accuracy }}%
+              <div class="text-3xl tracking-tight font-bold mt-1 tabular-nums sm:text-4xl">
+                {{ snapshot.accuracy }}<span class="text-lg text-muted-foreground font-normal ml-0.5">%</span>
               </div>
             </div>
-            <div class="p-4 border rounded-xl bg-muted/30">
-              <div class="text-xs text-muted-foreground">
-                回改 / 用时
+            <div class="p-3.5 border rounded-xl bg-muted/20 flex flex-col justify-center">
+              <div class="text-[11px] text-muted-foreground">
+                平均击键
               </div>
-              <div class="text-3xl font-bold mt-1 tabular-nums">
-                {{ snapshot.backspaceCount }}
-                <span class="text-xs text-muted-foreground font-normal">/ {{ formatElapsed }}</span>
+              <div class="text-xl font-semibold mt-0.5 tabular-nums">
+                {{ snapshot.kps }}<span class="text-[11px] text-muted-foreground font-normal ml-0.5">键/秒</span>
+              </div>
+            </div>
+            <div class="p-3.5 border rounded-xl bg-muted/20 flex flex-col justify-center">
+              <div class="text-[11px] text-muted-foreground">
+                码长 / 回改 / 用时
+              </div>
+              <div class="text-base font-semibold mt-0.5 tabular-nums">
+                {{ snapshot.avgCodeLength }} · {{ snapshot.backspaceCount }} · {{ formatElapsed }}
               </div>
             </div>
           </div>
 
-          <div v-if="snapshot.weakChars.length > 0" class="flex flex-col gap-2.5">
-            <div class="text-sm font-medium">
+          <div v-if="snapshot.weakChars.length > 0" class="flex flex-col gap-2">
+            <div class="text-xs text-muted-foreground font-medium sm:text-sm">
               本轮错字 / 慢字（曾出错或思考 &gt; 1.5s）
             </div>
             <div class="flex flex-wrap gap-2">
               <div
                 v-for="item in snapshot.weakChars"
                 :key="item.char"
-                class="px-2.5 py-1.5 border rounded-lg bg-background flex gap-2 items-baseline"
+                class="keycap-chip px-2.5 py-1.5 rounded-xl flex gap-2 items-baseline"
               >
                 <span class="text-base font-semibold">{{ item.char }}</span>
-                <span class="text-xs text-primary font-mono">{{ item.expectedCode }}</span>
+                <span class="text-xs text-primary font-medium font-mono">{{ item.expectedCode }}</span>
                 <span class="text-[11px] text-muted-foreground font-mono">
                   {{ (item.totalMs / 1000).toFixed(1) }}s
                   <template v-if="item.hadError">
@@ -1313,23 +1390,23 @@ onUnmounted(() => {
 
           <div
             v-if="lastRunBadge"
-            class="px-4 py-3 border rounded-xl bg-muted/25 flex flex-wrap gap-3 items-center justify-between"
+            class="px-3.5 py-3 border rounded-xl bg-muted/25 flex flex-wrap gap-2.5 items-center justify-between sm:px-4"
           >
             <div class="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 items-center tabular-nums">
               <span>
                 本组已练 <strong class="text-foreground">{{ lastRunBadge.runs }}</strong> 次
               </span>
               <span>
-                历史最高 <strong class="text-foreground">{{ lastRunBadge.bestCpm }}</strong> 字/分
+                最高 <strong class="text-foreground">{{ lastRunBadge.bestCpm }}</strong> 字/分
               </span>
               <span>
-                最佳准确率 <strong class="text-foreground">{{ lastRunBadge.bestAccuracy }}%</strong>
+                最佳 <strong class="text-foreground">{{ lastRunBadge.bestAccuracy }}%</strong>
               </span>
-              <span class="text-muted-foreground/80">
+              <span class="text-muted-foreground/80 hidden sm:inline">
                 （参考线 ≥{{ DRILL_MASTERY_TARGET.minCpm }} 字/分 · ≥{{ DRILL_MASTERY_TARGET.minAccuracy }}%）
               </span>
             </div>
-            <div class="flex flex-wrap gap-2 items-center">
+            <div class="flex flex-wrap gap-1.5 items-center">
               <Badge v-if="lastRunBadge.isNewBestCpm" variant="secondary" class="text-[11px]">
                 新速度纪录
               </Badge>
@@ -1345,8 +1422,8 @@ onUnmounted(() => {
           </div>
 
           <div
-            v-if="settings.state.scheme === 'tiger' && lastRunMasteryDelta"
-            class="px-4 py-3 border rounded-xl bg-emerald-500/[0.04] flex flex-wrap gap-3 items-center justify-between"
+            v-if="settings.state.mode === 'shape' && lastRunMasteryDelta"
+            class="px-3.5 py-3 border border-emerald-500/25 rounded-xl bg-emerald-500/[0.05] flex flex-wrap gap-2.5 items-center justify-between sm:px-4"
           >
             <div class="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 items-center tabular-nums">
               <span v-if="lastRunMasteryDelta.newlyMastered.length > 0" class="text-emerald-700 font-medium dark:text-emerald-400">
@@ -1354,7 +1431,7 @@ onUnmounted(() => {
                 <span class="text-muted-foreground font-normal">（{{ lastRunMasteryDelta.newlyMastered.slice(0, 8).join(' ') }}{{ lastRunMasteryDelta.newlyMastered.length > 8 ? '…' : '' }}）</span>
               </span>
               <span v-else-if="lastRunMasteryDelta.skippedAutoMasterBecauseFullHint" class="text-amber-600 dark:text-amber-400">
-                全显模式下不自动标熟，切换「卡顿浮现」或「盲打」可自动剔除熟字
+                全显模式不自动标熟
               </span>
               <span v-else>
                 本轮暂无新标熟单字
@@ -1363,7 +1440,7 @@ onUnmounted(() => {
                 回炉复习 {{ lastRunMasteryDelta.demoted.length }} 字
               </span>
               <span v-if="activePoolStats && activePoolStats.total > 0">
-                本池剩余未会 <strong class="text-foreground">{{ activePoolStats.remaining }}</strong> / {{ activePoolStats.total }} 字
+                剩余未会 <strong class="text-foreground">{{ activePoolStats.remaining }}</strong> / {{ activePoolStats.total }} 字
               </span>
             </div>
 
@@ -1379,53 +1456,17 @@ onUnmounted(() => {
           </div>
 
           <div
-            v-if="settings.state.scheme === 'ziranma' && lastRunZiranmaDelta"
-            class="px-4 py-3 border rounded-xl bg-emerald-500/[0.04] flex flex-wrap gap-3 items-center justify-between"
-          >
-            <div class="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 items-center tabular-nums">
-              <span v-if="lastRunZiranmaDelta.newlyMastered.length > 0" class="text-emerald-700 font-medium dark:text-emerald-400">
-                新标熟音节 +{{ lastRunZiranmaDelta.newlyMastered.length }}
-                <span class="text-muted-foreground font-mono font-normal">（{{ lastRunZiranmaDelta.newlyMastered.slice(0, 8).join(' ') }}{{ lastRunZiranmaDelta.newlyMastered.length > 8 ? '…' : '' }}）</span>
-              </span>
-              <span v-else-if="lastRunZiranmaDelta.skippedAutoMasterBecauseFullHint" class="text-amber-600 dark:text-amber-400">
-                全显模式下不自动标熟音节
-              </span>
-              <span v-else>
-                本篇暂无新标熟音节
-              </span>
-              <span v-if="lastRunZiranmaDelta.weakFinalKeys.length > 0" class="text-rose-600 dark:text-rose-400">
-                薄弱韵母键：{{ lastRunZiranmaDelta.weakFinalKeys.map(k => k.toUpperCase()).join(' ') }}
-              </span>
-              <span v-if="lastRunZiranmaDelta.weakSyllables.length > 0" class="text-rose-600 dark:text-rose-400">
-                偏慢/错音节：{{ lastRunZiranmaDelta.weakSyllables.slice(0, 6).join(' ') }}
-              </span>
-              <span>
-                累计已会 <strong class="text-foreground">{{ ziranmaMastery.summary.mastered }}</strong> 音节
-              </span>
-            </div>
-
-            <Button
-              size="sm"
-              variant="ghost"
-              class="text-xs h-7"
-              @click="router.push('/drills')"
-            >
-              前往专项练薄弱音节
-              <ArrowRight class="ml-1 size-3.5" />
-            </Button>
-          </div>
-
-          <div
             v-if="isArticleLastSegmentFinished"
-            class="text-xs text-emerald-700 px-4 py-2.5 border border-emerald-500/40 rounded-xl bg-emerald-500/[0.06] flex gap-2 items-center dark:text-emerald-400"
+            class="text-xs text-emerald-700 px-3.5 py-2.5 border border-emerald-500/40 rounded-xl bg-emerald-500/[0.06] flex gap-2 items-center dark:text-emerald-400 sm:px-4"
           >
             <CheckCircle2 class="shrink-0 size-4" />
             <span>全篇 {{ articleSegments.length }} 段已全部跟打完成！</span>
           </div>
 
-          <div class="flex flex-wrap gap-3 items-center">
+          <div class="flex flex-wrap gap-2.5 items-center">
             <Button
               v-if="nextTigerChunk && activePoolStats && activePoolStats.remaining === 0"
+              class="keycap-press"
               @click="goToNextTigerChunk"
             >
               进入下一包：{{ nextTigerChunk.label }}
@@ -1433,48 +1474,52 @@ onUnmounted(() => {
             </Button>
             <Button
               :variant="nextTigerChunk && activePoolStats && activePoolStats.remaining === 0 ? 'outline' : 'default'"
+              class="keycap-press"
               @click="loadNextDrill"
             >
               <template v-if="hasNextSegment">
-                下一段（第 {{ activeSegmentIndex + 2 }}/{{ articleSegments.length }} 段 · Enter）
+                下一段（{{ activeSegmentIndex + 2 }}/{{ articleSegments.length }}）
               </template>
               <template v-else>
-                {{ isArticleMode ? '下一篇文章 (Enter)' : '再来一组 (Enter)' }}
+                {{ isArticleMode ? '下一篇文章' : '再来一组' }}
               </template>
             </Button>
             <Button
               v-if="nextTigerChunk && !(activePoolStats && activePoolStats.remaining === 0)"
               variant="secondary"
+              class="keycap-press"
               @click="goToNextTigerChunk"
             >
-              进入下一包：{{ nextTigerChunk.label }}
+              下一包：{{ nextTigerChunk.label }}
               <ArrowRight class="ml-1 size-3.5" />
             </Button>
             <Button
               v-if="isArticleLastSegmentFinished"
               variant="outline"
+              class="keycap-press"
               @click="goToArticleSegment(0)"
             >
               从第 1 段重打
             </Button>
             <Button
-              v-if="settings.state.scheme === 'tiger' && snapshot.weakChars.length > 0"
+              v-if="settings.state.mode === 'shape' && snapshot.weakChars.length > 0"
               variant="outline"
+              class="keycap-press"
               @click="practiceWeakChars"
             >
-              专练本轮错/慢字
+              专练错/慢字
             </Button>
-            <Button variant="outline" @click="restartCurrent">
+            <Button variant="outline" class="keycap-press" @click="restartCurrent">
               {{ isSegmentedActive ? '重打本段' : (isArticleMode ? '重打本篇' : '重打本组') }}
             </Button>
           </div>
         </div>
-      </CardContent>
+      </div>
 
-      <!-- Docked Native-IME Follow-Typing Input Bar -->
+      <!-- Docked Native-IME Follow-Typing Input Bar + Touch Action Buttons -->
       <div
         v-if="!snapshot.isFinished"
-        class="px-5 py-3.5 border-t bg-muted/20 flex gap-3 items-center"
+        class="px-3.5 py-3 border-t border-border/70 bg-muted/20 flex gap-2 items-center sm:px-5 sm:py-3.5"
       >
         <input
           ref="imeInputRef"
@@ -1483,8 +1528,8 @@ onUnmounted(() => {
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
-          placeholder="在此直接使用你的系统输入法（Rime 虎码 / 双拼 / 全拼）开始跟打…"
-          class="text-lg font-sans px-4 py-2.5 outline-none border rounded-xl bg-background flex-1 transition-colors placeholder:text-sm placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/20"
+          placeholder="直接使用系统输入法跟打…"
+          class="text-base font-sans px-3.5 py-2.5 outline-none border rounded-xl bg-background flex-1 min-w-0 transition-colors placeholder:text-sm sm:text-lg placeholder:text-muted-foreground/70 sm:px-4 focus:border-primary focus:ring-2 focus:ring-primary/20"
           @focus="isInputFocused = true"
           @blur="isInputFocused = false"
           @keydown="onInputKeydown"
@@ -1495,16 +1540,27 @@ onUnmounted(() => {
           @paste.prevent
         >
         <Button
-          v-if="inputValue.length > 0"
-          variant="ghost"
-          size="sm"
-          class="text-xs text-muted-foreground shrink-0"
+          variant="outline"
+          size="icon"
+          class="keycap-press rounded-xl bg-background shrink-0 size-10 sm:size-11"
+          title="重打本组 (F4)"
+          aria-label="重打本组"
           @click.stop="restartCurrent"
         >
-          清空重打
+          <RotateCcw class="size-4" />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          class="keycap-press rounded-xl bg-background shrink-0 size-10 sm:size-11"
+          :title="isArticleMode ? '下一篇文章 (F5)' : '换一组新内容 (F5)'"
+          :aria-label="isArticleMode ? '下一篇文章' : '换一组新内容'"
+          @click.stop="loadNextDrill"
+        >
+          <RefreshCw class="size-4" />
         </Button>
       </div>
-    </Card>
+    </div>
 
     <TigerPoolMasteryDialog
       v-if="activePoolInfo"

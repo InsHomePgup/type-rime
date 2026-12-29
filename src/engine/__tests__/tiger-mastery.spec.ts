@@ -1,6 +1,6 @@
 import type { DictionaryIndex } from '../dictionary'
 import type { TigerMasteryMap } from '../tiger-mastery'
-import type { ArticleItem, PinyinEntryTuple, TigerCoreFile } from '../types'
+import type { ArticleMeta, PinyinEntryTuple, TigerCoreFile } from '../types'
 import type { CharRecord } from '../typing-session'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -20,19 +20,19 @@ import {
 const dataDir = path.resolve(import.meta.dirname, '../../../public/data')
 
 let index: DictionaryIndex
-let articles: ArticleItem[]
+let articles: ArticleMeta[]
 
 beforeAll(async () => {
   const [pinyinRaw, tigerRaw, articlesRaw] = await Promise.all([
     readFile(path.join(dataDir, 'pinyin-core.json'), 'utf8'),
     readFile(path.join(dataDir, 'tiger-core.json'), 'utf8'),
-    readFile(path.join(dataDir, 'articles.json'), 'utf8'),
+    readFile(path.join(dataDir, 'articles-index.json'), 'utf8'),
   ])
   index = buildDictionaryIndex(
     JSON.parse(pinyinRaw) as PinyinEntryTuple[],
     JSON.parse(tigerRaw) as TigerCoreFile,
   )
-  articles = JSON.parse(articlesRaw) as ArticleItem[]
+  articles = JSON.parse(articlesRaw) as ArticleMeta[]
 })
 
 function makeCharRecord(overrides: Partial<CharRecord> & Pick<CharRecord, 'char'>): CharRecord {
@@ -238,7 +238,7 @@ describe('tiger per-char mastery engine', () => {
   })
 
   it('shares mastery across presets, skips fully mastered collision groups, and builds tiger-weak by weakness priority', () => {
-    const options = getPresetOptions('tiger', articles)
+    const options = getPresetOptions('shape', articles)
     expect(options.some(opt => opt.id === 'tiger-weak')).toBe(true)
 
     // Master all tiger-one chars -> they must be excluded from tiger-front-1 and freq-1500
@@ -246,7 +246,7 @@ describe('tiger per-char mastery engine', () => {
     const map = applyManualTigerMastery({}, oneKeyChars, 'mastered')
     const oneKeySet = new Set(oneKeyChars)
 
-    const front1 = buildDrillText('tiger', 'tiger-front-1', 100, index, articles, {
+    const front1 = buildDrillText('shape', 'tiger-front-1', 100, index, articles, {
       masteryMap: map,
       skipMastered: true,
     })
@@ -254,7 +254,7 @@ describe('tiger per-char mastery engine', () => {
       expect(oneKeySet.has(ch)).toBe(false)
     }
 
-    const freq1500 = buildDrillText('tiger', 'freq-1500', 100, index, articles, {
+    const freq1500 = buildDrillText('shape', 'freq-1500', 100, index, articles, {
       masteryMap: map,
       skipMastered: true,
     })
@@ -265,7 +265,7 @@ describe('tiger per-char mastery engine', () => {
     // tiger-collision skips groups where all top-3 candidates are mastered
     const collisionPool = getTigerPresetPool('tiger-collision', index)!.pool
     const allCollisionMastered = applyManualTigerMastery({}, collisionPool, 'mastered')
-    const collisionDone = buildDrillText('tiger', 'tiger-collision', 30, index, articles, {
+    const collisionDone = buildDrillText('shape', 'tiger-collision', 30, index, articles, {
       masteryMap: allCollisionMastered,
       skipMastered: true,
     })

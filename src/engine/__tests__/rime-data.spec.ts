@@ -17,7 +17,6 @@ describe('generated Rime static database', () => {
     expect(meta.counts.tigerCoreChars).toBeGreaterThan(9700)
     expect(meta.counts.tigerFullChars).toBeGreaterThan(99000)
     expect(meta.counts.tigerCollisionGroups).toBeGreaterThan(200)
-    expect(meta.counts.tigerFastSymbols).toBeGreaterThan(20)
     expect(meta.counts.articles).toBeGreaterThanOrEqual(8)
   })
 
@@ -38,7 +37,6 @@ describe('generated Rime static database', () => {
     expect(byChar.get('想')?.[4]).toBe('eqhx')
 
     expect(byChar.get('燕')?.[1]).toEqual(['ldac', 'ladc'])
-    expect(core.fastSymbols.some(s => s.code === ';w' && s.symbol === '？')).toBe(true)
   })
 
   it('preserves full Tiger dictionary entries', async () => {
@@ -46,7 +44,7 @@ describe('generated Rime static database', () => {
     expect(full.length).toBeGreaterThan(99000)
   })
 
-  it('preserves Quanpin readings including multi-pronunciation and lve', async () => {
+  it('preserves Pinyin readings including multi-pronunciation and lve', async () => {
     const pinyin = await readJson<PinyinEntryTuple[]>('pinyin-core.json')
     const byChar = new Map(pinyin.map(item => [item[0], item]))
 

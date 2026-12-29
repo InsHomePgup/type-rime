@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import type { DictionaryIndex } from '@/engine/dictionary'
-import type { ArticleItem } from '@/engine/types'
-import type { ZiranmaArticleScore } from '@/engine/ziranma-mastery'
+import type { ArticleItem, ArticleMeta } from '@/engine/types'
 import {
   BookOpen,
   CheckCircle2,
@@ -19,7 +17,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -29,10 +26,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { getNextUnfinishedSegmentIndex, splitArticleIntoSegments } from '@/engine/articles'
 import { loadCoreDictionary } from '@/engine/dictionary'
-import { scoreArticleForZiranma } from '@/engine/ziranma-mastery'
-import { useZiranmaMasteryStore } from '@/stores/ziranma-mastery'
+import { MODE_META } from '@/engine/scheme'
+import { PRACTICE_MODES } from '@/engine/types'
 
-type SortMode = 'default' | 'short' | 'long' | 'unmastered'
+type SortMode = 'default' | 'short' | 'long'
 
 const CATEGORY_ORDER = [
   '全部',
@@ -47,11 +44,9 @@ const CATEGORY_ORDER = [
 
 const settings = useSettingsStore()
 const articlesStore = useArticlesStore()
-const ziranmaMastery = useZiranmaMasteryStore()
 const router = useRouter()
 
-const builtInArticles = ref<ArticleItem[]>([])
-const dictIndex = shallowRef<DictionaryIndex | null>(null)
+const builtInArticles = ref<ArticleMeta[]>([])
 const loading = ref(true)
 const selectedCategory = ref('全部')
 const searchQuery = ref('')
@@ -68,28 +63,32 @@ const batchInputRef = useTemplateRef<HTMLInputElement>('batchInputRef')
 
 let noticeTimer: ReturnType<typeof setTimeout> | null = null
 
-const allArticles = computed(() => [
+type ArticleListEntry = ArticleMeta | ArticleItem
+
+const allArticles = computed<ArticleListEntry[]>(() => [
   ...articlesStore.customArticles,
   ...builtInArticles.value,
 ])
 
-const segmentCountMap = computed(() => {
-  const map = new Map<string, number>()
-  for (const item of allArticles.value) {
-    map.set(item.id, splitArticleIntoSegments(item.content).length)
-  }
-  return map
-})
+function getArticleCharCount(item: ArticleListEntry): number {
+  if ('charCount' in item)
+    return item.charCount
+  return [
+    ...item.content.replace(/\n/g, ''),
+  ].length
+}
 
-const ziranmaScoreMap = computed(() => {
-  const map = new Map<string, ZiranmaArticleScore>()
-  if (settings.state.scheme !== 'ziranma' || !dictIndex.value)
-    return map
-  for (const item of allArticles.value) {
-    map.set(item.id, scoreArticleForZiranma(item.content, dictIndex.value, ziranmaMastery.records, ziranmaMastery.rules))
-  }
-  return map
-})
+function getArticleSegmentCount(item: ArticleListEntry): number {
+  if ('segmentCount' in item)
+    return item.segmentCount
+  return splitArticleIntoSegments(item.content).length
+}
+
+function getArticleExcerpt(item: ArticleListEntry): string {
+  if ('excerpt' in item)
+    return item.excerpt
+  return item.content.replace(/\n+/g, ' ')
+}
 
 const categoryItems = computed(() => {
   const counts = new Map<string, number>()
@@ -140,39 +139,25 @@ const filteredArticles = computed(() => {
       return true
     return item.title.toLowerCase().includes(q)
       || (item.source?.toLowerCase().includes(q) ?? false)
-      || item.content.toLowerCase().includes(q)
+      || getArticleExcerpt(item).toLowerCase().includes(q)
   })
 
   if (sortMode.value === 'short') {
-    return [...list].sort((a, b) => charLength(a.content) - charLength(b.content))
+    return [...list].sort((a, b) => getArticleCharCount(a) - getArticleCharCount(b))
   }
   if (sortMode.value === 'long') {
-    return [...list].sort((a, b) => charLength(b.content) - charLength(a.content))
-  }
-  if (sortMode.value === 'unmastered' && settings.state.scheme === 'ziranma') {
-    return [...list].sort((a, b) => {
-      const sa = ziranmaScoreMap.value.get(a.id)
-      const sb = ziranmaScoreMap.value.get(b.id)
-      return (sb?.unmasteredCount ?? 0) - (sa?.unmasteredCount ?? 0)
-        || (sb?.weakCount ?? 0) - (sa?.weakCount ?? 0)
-    })
+    return [...list].sort((a, b) => getArticleCharCount(b) - getArticleCharCount(a))
   }
   return list
 })
 
-function charLength(text: string): number {
-  return [
-    ...text.replace(/\n/g, ''),
-  ].length
-}
-
-function getArticleProgressInfo(article: ArticleItem): {
+function getArticleProgressInfo(article: ArticleListEntry): {
   totalSegments: number
   completedCount: number
   isAllDone: boolean
   nextSegmentIndex: number
 } {
-  const totalSegments = segmentCountMap.value.get(article.id) ?? 1
+  const totalSegments = getArticleSegmentCount(article)
   const rec = articlesStore.getProgress(article.id)
   if (!rec || rec.totalSegments !== totalSegments) {
     return {
@@ -197,7 +182,7 @@ function isCustomArticle(id: string): boolean {
 }
 
 function startArticle(id: string): void {
-  settings.state.presetId = `article:${id}`
+  settings.activePresetId = `article:${id}`
   router.push('/')
 }
 
@@ -280,7 +265,6 @@ onMounted(async () => {
   try {
     const loaded = await loadCoreDictionary()
     builtInArticles.value = loaded.articles
-    dictIndex.value = loaded.index
   }
   finally {
     loading.value = false
@@ -295,14 +279,14 @@ onUnmounted(() => {
 
 <template>
   <div class="flex flex-col gap-6">
-    <div class="flex flex-wrap gap-4 items-end justify-between">
-      <div class="flex flex-col gap-1.5">
+    <div class="flex flex-wrap gap-4 items-center justify-between">
+      <div class="flex flex-wrap gap-2 items-center">
         <h1 class="text-2xl tracking-tight font-semibold">
-          文章跟打语料库
+          文章跟打
         </h1>
-        <p class="text-sm text-muted-foreground">
-          内置公版近现代语文名篇、经典古诗与古文名篇，长文章自动按自然段切段并记住续打进度。
-        </p>
+        <Badge variant="secondary" class="text-xs font-normal tabular-nums">
+          {{ allArticles.length }} 篇
+        </Badge>
       </div>
 
       <div class="flex flex-wrap gap-2 items-center">
@@ -328,8 +312,7 @@ onUnmounted(() => {
           </DialogTrigger>
           <DialogContent class="sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle>添加自定义跟打文章</DialogTitle>
-              <DialogDescription>直接粘贴中文段落，或从本地选择 UTF-8 编码的 .txt / .md 文件（保留自然段换行）。</DialogDescription>
+              <DialogTitle>添加自定义文章</DialogTitle>
             </DialogHeader>
 
             <div class="py-2 flex flex-col gap-4">
@@ -403,12 +386,12 @@ onUnmounted(() => {
 
     <!-- Category filter + Search & Sort -->
     <div class="flex flex-col gap-3">
-      <div class="flex flex-wrap gap-1.5 items-center">
+      <div class="no-scrollbar pb-0.5 flex flex-nowrap gap-1.5 items-center overflow-x-auto sm:flex-wrap">
         <button
           v-for="cat in categoryItems"
           :key="cat.name"
           type="button"
-          class="text-xs px-3 py-1.5 border rounded-full flex gap-1.5 transition-colors items-center tabular-nums"
+          class="keycap-press text-xs px-3 py-1.5 border rounded-full flex shrink-0 gap-1.5 transition-colors items-center tabular-nums"
           :class="selectedCategory === cat.name
             ? 'bg-primary text-primary-foreground border-primary'
             : 'bg-card text-muted-foreground hover:text-foreground'"
@@ -422,32 +405,48 @@ onUnmounted(() => {
 
       <div class="flex flex-wrap gap-2.5 items-center justify-between">
         <div class="w-full relative sm:w-64">
-          <Search class="text-muted-foreground size-3.5 pointer-events-none left-2.5 top-1/2 absolute -translate-y-1/2" />
+          <Search class="text-muted-foreground size-3.5 pointer-events-none left-3 top-1/2 absolute -translate-y-1/2" />
           <Input
             v-model="searchQuery"
             placeholder="搜标题、作者或正文片段…"
-            class="text-xs pl-8 h-8"
+            class="text-xs pl-8 rounded-full bg-card h-9"
           />
         </div>
 
-        <div class="p-0.5 border rounded-lg bg-muted/40 flex flex-wrap gap-0.5 items-center">
-          <button
-            v-for="opt in [
-              { id: 'default', label: '默认' },
-              { id: 'short', label: '较短优先' },
-              { id: 'long', label: '长文优先' },
-              ...(settings.state.scheme === 'ziranma' ? [{ id: 'unmastered', label: '未会音节优先' }] : []),
-            ] as Array<{ id: SortMode, label: string }>"
-            :key="opt.id"
-            type="button"
-            class="text-xs px-2.5 py-1 rounded-md transition-colors"
-            :class="sortMode === opt.id
-              ? 'bg-background text-foreground font-medium shadow-sm'
-              : 'text-muted-foreground hover:text-foreground'"
-            @click="sortMode = opt.id"
-          >
-            {{ opt.label }}
-          </button>
+        <div class="flex flex-wrap gap-2 items-center">
+          <div class="p-0.5 border border-border/80 rounded-full bg-muted/60 flex gap-0.5 items-center" title="点击「开始跟打」时使用的练习模式">
+            <button
+              v-for="id in PRACTICE_MODES"
+              :key="id"
+              type="button"
+              class="text-xs px-2.5 py-1 rounded-full transition-colors"
+              :class="settings.state.mode === id
+                ? 'bg-background text-foreground font-medium shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'"
+              @click="settings.state.mode = id"
+            >
+              {{ MODE_META[id].shortLabel }}
+            </button>
+          </div>
+
+          <div class="p-0.5 border border-border/80 rounded-full bg-muted/60 flex flex-wrap gap-0.5 items-center">
+            <button
+              v-for="opt in [
+                { id: 'default', label: '默认' },
+                { id: 'short', label: '较短优先' },
+                { id: 'long', label: '长文优先' },
+              ] as Array<{ id: SortMode, label: string }>"
+              :key="opt.id"
+              type="button"
+              class="text-xs px-2.5 py-1 rounded-full transition-colors"
+              :class="sortMode === opt.id
+                ? 'bg-background text-foreground font-medium shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'"
+              @click="sortMode = opt.id"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -473,7 +472,7 @@ onUnmounted(() => {
       <Card
         v-for="article in filteredArticles"
         :key="article.id"
-        class="flex flex-col transition-colors justify-between hover:border-primary/40"
+        class="rounded-2xl flex flex-col transition-colors justify-between hover:border-primary/40"
         :class="getArticleProgressInfo(article).isAllDone ? 'border-emerald-500/40 bg-emerald-500/[0.02]' : ''"
       >
         <CardHeader>
@@ -491,7 +490,7 @@ onUnmounted(() => {
                   {{ article.source }}
                 </span>
                 <span class="text-xs text-muted-foreground font-mono tabular-nums">
-                  {{ charLength(article.content).toLocaleString() }} 字
+                  {{ getArticleCharCount(article).toLocaleString() }} 字
                 </span>
                 <span
                   v-if="getArticleProgressInfo(article).totalSegments > 1"
@@ -506,7 +505,7 @@ onUnmounted(() => {
               <Button
                 variant="ghost"
                 size="icon"
-                class="size-8"
+                class="rounded-full size-9"
                 :class="articlesStore.isFavorite(article.id) ? 'text-amber-500 hover:text-amber-600' : 'text-muted-foreground hover:text-foreground'"
                 :title="articlesStore.isFavorite(article.id) ? '取消收藏' : '收藏到本地'"
                 @click="articlesStore.toggleFavorite(article.id)"
@@ -517,7 +516,7 @@ onUnmounted(() => {
                 v-if="isCustomArticle(article.id)"
                 variant="ghost"
                 size="icon"
-                class="text-muted-foreground size-8 hover:text-destructive"
+                class="text-muted-foreground rounded-full size-9 hover:text-destructive"
                 title="删除自定义文章"
                 @click="articlesStore.removeArticle(article.id)"
               >
@@ -526,7 +525,7 @@ onUnmounted(() => {
             </div>
           </div>
           <CardDescription class="text-xs leading-relaxed mt-1 line-clamp-2">
-            {{ article.content.replace(/\n+/g, ' ') }}
+            {{ getArticleExcerpt(article) }}
           </CardDescription>
         </CardHeader>
 
@@ -542,15 +541,6 @@ onUnmounted(() => {
             <span v-else-if="getArticleProgressInfo(article).completedCount > 0">
               已打 {{ getArticleProgressInfo(article).completedCount }}/{{ getArticleProgressInfo(article).totalSegments }} 段
             </span>
-            <template v-if="ziranmaScoreMap.get(article.id)">
-              <span>含 {{ ziranmaScoreMap.get(article.id)!.unmasteredCount }} 未会音节</span>
-              <span
-                v-if="ziranmaScoreMap.get(article.id)!.weakCount > 0"
-                class="text-rose-600 dark:text-rose-400"
-              >
-                ({{ ziranmaScoreMap.get(article.id)!.weakCount }} 薄弱)
-              </span>
-            </template>
           </div>
 
           <Button size="sm" variant="outline" @click="startArticle(article.id)">

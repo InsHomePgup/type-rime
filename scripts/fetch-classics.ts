@@ -148,6 +148,106 @@ const CLASSIC_SPECS: ClassicSpec[] = [
     category: '近现代散文',
   },
 
+  // 近现代散文（追加）
+  {
+    id: 'modern-prose-ershisixiao',
+    wikiTitle: '二十四孝圖',
+    title: '二十四孝图',
+    author: '鲁迅',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-wuchanghui',
+    wikiTitle: '五猖會',
+    title: '五猖会',
+    author: '鲁迅',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-fanainong',
+    wikiTitle: '范愛農',
+    title: '范爱农',
+    author: '鲁迅',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-liuhezhen',
+    wikiTitle: '紀念劉和珍君',
+    title: '纪念刘和珍君',
+    author: '鲁迅',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-welewangque',
+    wikiTitle: '為了忘卻的記念',
+    title: '为了忘却的记念',
+    author: '鲁迅',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-fengzheng',
+    wikiTitle: '風箏',
+    title: '风筝',
+    author: '鲁迅',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-haodegushi',
+    wikiTitle: '好的故事',
+    title: '好的故事',
+    author: '鲁迅',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-qinhuaihe',
+    wikiTitle: '槳聲燈影裏的秦淮河',
+    title: '桨声灯影里的秦淮河',
+    author: '朱自清',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-xiangbeiping',
+    wikiTitle: '想北平',
+    title: '想北平',
+    author: '老舍',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-yanghua',
+    wikiTitle: '養花',
+    title: '养花',
+    author: '老舍',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-kangqiaoknown',
+    wikiTitle: '我所知道的康橋',
+    title: '我所知道的康桥',
+    author: '徐志摩',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-feilengcui',
+    wikiTitle: '翡冷翠山居閒話',
+    title: '翡冷翠山居闲话',
+    author: '徐志摩',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-xiao',
+    wikiTitle: '笑',
+    title: '笑',
+    author: '冰心',
+    category: '近现代散文',
+  },
+  {
+    id: 'modern-prose-beidayanshuo',
+    wikiTitle: '就任北京大學校長之演說',
+    title: '就任北京大学校长之演说',
+    author: '蔡元培',
+    category: '近现代散文',
+  },
+
   // 近现代小说
   {
     id: 'modern-fiction-kongyiji',
@@ -168,6 +268,83 @@ const CLASSIC_SPECS: ClassicSpec[] = [
     wikiTitle: '社戲',
     title: '社戏',
     author: '鲁迅',
+    category: '近现代小说',
+  },
+  {
+    id: 'modern-fiction-kuangren',
+    wikiTitle: '狂人日記',
+    title: '狂人日记',
+    author: '鲁迅',
+    category: '近现代小说',
+  },
+  {
+    id: 'modern-fiction-yao',
+    wikiTitle: '藥',
+    title: '药',
+    author: '鲁迅',
+    category: '近现代小说',
+  },
+  {
+    id: 'modern-fiction-aq',
+    wikiTitle: '阿Q正傳',
+    title: '阿Q正传',
+    author: '鲁迅',
+    category: '近现代小说',
+  },
+  {
+    id: 'modern-fiction-zhufu',
+    wikiTitle: '祝福',
+    title: '祝福',
+    author: '鲁迅',
+    category: '近现代小说',
+  },
+  {
+    id: 'modern-fiction-yijianxiaoshi',
+    wikiTitle: '一件小事',
+    title: '一件小事',
+    author: '鲁迅',
+    category: '近现代小说',
+  },
+  {
+    id: 'modern-fiction-fengbo',
+    wikiTitle: '風波',
+    title: '风波',
+    author: '鲁迅',
+    category: '近现代小说',
+  },
+  {
+    id: 'modern-fiction-mingtian',
+    wikiTitle: '明天',
+    title: '明天',
+    author: '鲁迅',
+    category: '近现代小说',
+  },
+  {
+    id: 'modern-fiction-shangshi',
+    wikiTitle: '傷逝',
+    title: '伤逝',
+    author: '鲁迅',
+    category: '近现代小说',
+  },
+  {
+    id: 'modern-fiction-lihun',
+    wikiTitle: '離婚',
+    title: '离婚',
+    author: '鲁迅',
+    category: '近现代小说',
+  },
+  {
+    id: 'modern-fiction-zhujian',
+    wikiTitle: '鑄劍',
+    title: '铸剑',
+    author: '鲁迅',
+    category: '近现代小说',
+  },
+  {
+    id: 'modern-fiction-chunfeng',
+    wikiTitle: '春風沉醉的晚上',
+    title: '春风沉醉的晚上',
+    author: '郁达夫',
     category: '近现代小说',
   },
 
@@ -242,6 +419,181 @@ const CLASSIC_SPECS: ClassicSpec[] = [
     author: '李煜',
     category: '经典古诗',
   },
+  {
+    id: 'poem-changhenge',
+    wikiTitle: '長恨歌',
+    title: '长恨歌',
+    author: '白居易',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-mulanshi',
+    wikiTitle: '木蘭詩',
+    title: '木兰诗',
+    author: '乐府',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-duangexing',
+    wikiTitle: '短歌行',
+    title: '短歌行',
+    author: '曹操',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-guancanghai',
+    wikiTitle: '觀滄海',
+    title: '观沧海',
+    author: '曹操',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-mengyoutianmu',
+    wikiTitle: '夢遊天姥吟留別',
+    title: '梦游天姥吟留别',
+    author: '李白',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-denggao',
+    wikiTitle: '登高',
+    title: '登高',
+    author: '杜甫',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-chunwang',
+    wikiTitle: '春望',
+    title: '春望',
+    author: '杜甫',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-bingchexing',
+    wikiTitle: '兵車行',
+    title: '兵车行',
+    author: '杜甫',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-shihaoli',
+    wikiTitle: '石壕吏',
+    title: '石壕吏',
+    author: '杜甫',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-jinse',
+    wikiTitle: '錦瑟',
+    title: '锦瑟',
+    author: '李商隐',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-dingfengbo',
+    wikiTitle: '定風波 (莫聽穿林打葉聲)',
+    title: '定风波·莫听穿林打叶声',
+    author: '苏轼',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-qingyuan',
+    wikiTitle: '青玉案 (辛棄疾)',
+    title: '青玉案·元夕',
+    author: '辛弃疾',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-yongyule',
+    wikiTitle: '永遇樂 (辛棄疾)',
+    title: '永遇乐·京口北固亭怀古',
+    author: '辛弃疾',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-pozhenzi',
+    wikiTitle: '破陣子 (辛棄疾)',
+    title: '破阵子·为陈同甫赋壮词以寄之',
+    author: '辛弃疾',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-yulinling',
+    wikiTitle: '雨霖鈴 (柳永)',
+    title: '雨霖铃·寒蝉凄切',
+    author: '柳永',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-jianjia',
+    wikiTitle: '詩經/蒹葭',
+    title: '蒹葭',
+    author: '诗经',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-taoyao',
+    wikiTitle: '詩經/桃夭',
+    title: '桃夭',
+    author: '诗经',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-lisao',
+    wikiTitle: '離騷',
+    title: '离骚',
+    author: '屈原',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-wangyue',
+    wikiTitle: '望嶽 (岱宗夫如何)',
+    title: '望岳',
+    author: '杜甫',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-huanghelou',
+    wikiTitle: '黃鶴樓',
+    title: '黄鹤楼',
+    author: '崔颢',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-lushan',
+    wikiTitle: '望廬山瀑布',
+    title: '望庐山瀑布',
+    author: '李白',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-baidicheng',
+    wikiTitle: '早發白帝城',
+    title: '早发白帝城',
+    author: '李白',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-taohuayuanshi',
+    wikiTitle: '桃花源詩',
+    title: '桃花源诗',
+    author: '陶渊明',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-shuoshu',
+    wikiTitle: '詩經/碩鼠',
+    title: '硕鼠',
+    author: '诗经',
+    category: '经典古诗',
+  },
+  {
+    id: 'poem-fatan',
+    wikiTitle: '詩經/伐檀',
+    title: '伐檀',
+    author: '诗经',
+    category: '经典古诗',
+  },
 
   // 古文名篇
   {
@@ -298,6 +650,251 @@ const CLASSIC_SPECS: ClassicSpec[] = [
     wikiTitle: '出師表',
     title: '出师表',
     author: '诸葛亮',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-tengwang',
+    wikiTitle: '滕王閣序',
+    title: '滕王阁序',
+    author: '王勃',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-shishuo',
+    wikiTitle: '師說',
+    title: '师说',
+    author: '韩愈',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-mashuo',
+    wikiTitle: '馬說',
+    title: '马说',
+    author: '韩愈',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-bushe',
+    wikiTitle: '捕蛇者說',
+    title: '捕蛇者说',
+    author: '柳宗元',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-xiaoshitan',
+    wikiTitle: '至小丘西小石潭記',
+    title: '小石潭记',
+    author: '柳宗元',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-epang',
+    wikiTitle: '阿房宮賦',
+    title: '阿房宫赋',
+    author: '杜牧',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-liuguo',
+    wikiTitle: '六國論',
+    title: '六国论',
+    author: '苏洵',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-baochan',
+    wikiTitle: '遊褒禪山記',
+    title: '游褒禅山记',
+    author: '王安石',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-shangzhongyong',
+    wikiTitle: '傷仲永',
+    title: '伤仲永',
+    author: '王安石',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-shizhong',
+    wikiTitle: '石鐘山記',
+    title: '石钟山记',
+    author: '苏轼',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-chengtian',
+    wikiTitle: '記承天寺夜遊',
+    title: '记承天寺夜游',
+    author: '苏轼',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-houchibi',
+    wikiTitle: '後赤壁賦',
+    title: '后赤壁赋',
+    author: '苏轼',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-songdongyang',
+    wikiTitle: '送東陽馬生序',
+    title: '送东阳马生序',
+    author: '宋濂',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-xiangji',
+    wikiTitle: '項脊軒志',
+    title: '项脊轩志',
+    author: '归有光',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-hezhou',
+    wikiTitle: '核舟記',
+    title: '核舟记',
+    author: '魏学洢',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-huxinting',
+    wikiTitle: '湖心亭看雪',
+    title: '湖心亭看雪',
+    author: '张岱',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-caogui',
+    wikiTitle: '曹劌論戰',
+    title: '曹刿论战',
+    author: '左传',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-zouji',
+    wikiTitle: '鄒忌諷齊王納諫',
+    title: '邹忌讽齐王纳谏',
+    author: '战国策',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-chenqing',
+    wikiTitle: '陳情表',
+    title: '陈情表',
+    author: '李密',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-guiqulai',
+    wikiTitle: '歸去來兮辭',
+    title: '归去来兮辞',
+    author: '陶渊明',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-wuliu',
+    wikiTitle: '五柳先生傳',
+    title: '五柳先生传',
+    author: '陶渊明',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-zhuyuansi',
+    wikiTitle: '與朱元思書',
+    title: '与朱元思书',
+    author: '吴均',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-sanxia',
+    wikiTitle: '三峽',
+    title: '三峡',
+    author: '郦道元',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-guoqin',
+    wikiTitle: '過秦論',
+    title: '过秦论',
+    author: '贾谊',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-qiusheng',
+    wikiTitle: '秋聲賦',
+    title: '秋声赋',
+    author: '欧阳修',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-shidexishan',
+    wikiTitle: '始得西山宴遊記',
+    title: '始得西山宴游记',
+    author: '柳宗元',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-xiaoshicheng',
+    wikiTitle: '小石城山記',
+    title: '小石城山记',
+    author: '柳宗元',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-yuxi',
+    wikiTitle: '愚溪詩序',
+    title: '愚溪诗序',
+    author: '柳宗元',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-daxiezhongshu',
+    wikiTitle: '答謝中書書',
+    title: '答谢中书书',
+    author: '陶弘景',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-dasima',
+    wikiTitle: '答司馬諫議書',
+    title: '答司马谏议书',
+    author: '王安石',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-maiyouweng',
+    wikiTitle: '賣油翁',
+    title: '卖油翁',
+    author: '欧阳修',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-dedaoduozhu',
+    wikiTitle: '得道多助，失道寡助',
+    title: '得道多助，失道寡助',
+    author: '孟子',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-dadao',
+    wikiTitle: '大道之行也',
+    title: '大道之行也',
+    author: '礼记',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-xiaoyaoyou',
+    wikiTitle: '莊子/逍遙遊',
+    title: '逍遥游',
+    author: '庄子',
+    category: '古文名篇',
+  },
+  {
+    id: 'prose-classic-liuyi',
+    wikiTitle: '柳毅傳',
+    title: '柳毅传',
+    author: '李朝威',
     category: '古文名篇',
   },
 ]
@@ -357,11 +954,27 @@ function normalizeCornerQuotes(text: string): string {
   return result
 }
 
+function stripWikiLanguageConversion(text: string): string {
+  return text.replace(/-\{([^{}]+)\}-/g, (_, inner: string) => {
+    const hans = inner.match(/zh-(?:hans|cn)\s*:\s*([^;]+)/i)
+    if (hans?.[1])
+      return hans[1].trim()
+    const zh = inner.match(/zh\s*:\s*([^;]+)/i)
+    if (zh?.[1])
+      return zh[1].trim()
+    const first = inner.split(';')[0] ?? inner
+    return first.replace(/^[a-z-]+\s*:\s*/i, '').trim()
+  })
+}
+
 function normalizeText(raw: string): string {
   let text = decodeHtmlEntities(raw)
+  text = stripWikiLanguageConversion(text)
   text = text.replace(/<[^>]+>/g, '')
   text = text.replace(/\[\d+\]/g, '')
   text = text.replace(/[\u200B-\u200D\uFEFF]/g, '')
+  text = text.replace(/另\|([^|]+)\|[^，。！？；：、“”‘’\s]+/g, '$1')
+  text = text.replace(/ProperNoun\||erNoun\|/gi, '')
   text = toSimplified(text)
   text = normalizeCornerQuotes(text)
   text = text
@@ -411,21 +1024,6 @@ function normalizeText(raw: string): string {
   return text
 }
 
-function stripNonContentHtml(html: string): string {
-  return html
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<link\b[^>]*>/gi, '')
-    .replace(/<meta\b[^>]*>/gi, '')
-    .replace(/<table[\s\S]*?<\/table>/gi, '')
-    .replace(/<sup[\s\S]*?<\/sup>/gi, '')
-    .replace(/<small[\s\S]*?<\/small>/gi, '')
-    .replace(/<span[^>]*class="[^"]*(?:variant-tooltip|mw-editsection|reference|ws-noexport)[^"]*"[^>]*>[\s\S]*?<\/span>/gi, '')
-    .replace(/<div[^>]*class="[^"]*(?:ws-header|ws-noexport|license|mw-editsection|reference|reflist|navbox|noprint|printfooter|catlinks|header-box|notes)[^"]*"[\s\S]*?<\/div>/gi, '')
-    .replace(/<ol[^>]*class="[^"]*references[^"]*"[\s\S]*?<\/ol>/gi, '')
-    .replace(/<!--[\s\S]*?-->/g, '')
-}
-
 function isNoiseParagraph(line: string, spec: ClassicSpec): boolean {
   if (!line || line.length < 2)
     return true
@@ -451,57 +1049,73 @@ function isNoiseParagraph(line: string, spec: ClassicSpec): boolean {
   return false
 }
 
-function extractParagraphsFromHtml(rawHtml: string, spec: ClassicSpec): string[] {
-  const cleaned = stripNonContentHtml(rawHtml)
-  const blocks: Array<{ pos: number, text: string }> = []
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
 
-  // 提取 poem 块（保留诗行，合并成自然段）
-  const poemRanges: Array<[number, number]> = []
-  const poemRe = /<div[^>]*class="[^"]*\bpoem\b[^"]*"[^>]*>([\s\S]*?)<\/div>/gi
-  for (const match of cleaned.matchAll(poemRe)) {
-    const start = match.index ?? 0
-    const end = start + match[0].length
-    poemRanges.push([start, end])
-    const inner = match[1] ?? ''
-    const poemParas = inner
-      .split(/<br\s*\/?>\s*<br\s*\/?>|<\/p>\s*<p[^>]*>/i)
-      .map(chunk => chunk.replace(/<br\s*\/?>/gi, ''))
-      .map(chunk => normalizeText(chunk))
-      .filter(line => !isNoiseParagraph(line, spec))
-    for (const para of poemParas) {
-      blocks.push({ pos: start, text: para })
-    }
+function wikitextToParagraphs(rawWikitext: string, spec: ClassicSpec): string[] {
+  let text = rawWikitext
+  text = text.replace(/<!--[\s\S]*?-->/g, '')
+
+  // 优先抽取 <onlyinclude> 正文区域，避开顶部 header 模板与底部导航
+  const onlyIncludes = [
+    ...text.matchAll(/<onlyinclude>([\s\S]*?)<\/onlyinclude>/gi),
+  ]
+  if (onlyIncludes.length > 0) {
+    text = onlyIncludes.map(m => m[1] ?? '').join('\n')
   }
 
-  // 提取 poem 范围外的 <p> 段落
-  const pRe = /<p[^>]*>([\s\S]*?)<\/p>/gi
-  for (const match of cleaned.matchAll(pRe)) {
-    const pos = match.index ?? 0
-    if (poemRanges.some(([start, end]) => pos >= start && pos <= end))
-      continue
-    const text = normalizeText(match[1] ?? '')
-    if (!isNoiseParagraph(text, spec)) {
-      blocks.push({ pos, text })
-    }
+  text = text.replace(/<noinclude>[\s\S]*?<\/noinclude>/gi, '')
+  text = text.replace(/<includeonly>([\s\S]*?)<\/includeonly>/gi, '$1')
+  text = text.replace(/<ref\b[^>]*\/>/gi, '')
+  text = text.replace(/<ref\b[^>]*>[\s\S]*?<\/ref>/gi, '')
+
+  // 保留维基文库常见异体字/标点模板的正文显示字
+  text = text.replace(/\{\{\s*(?:[另異异]|alt|variant)\s*\|([^|}]*)(?:\|[^{}]*)?\}\}/gi, (_, first: string) => first.trim())
+  text = text.replace(/\{\{\s*注\s*\|[^{}]*\}\}/g, '')
+  text = text.replace(/\{\{\s*·\s*\}\}/g, '·')
+  text = text.replace(/\{\{\s*—\s*\}\}/g, '—')
+  text = text.replace(/\{\{\s*!\s*\}\}/g, '')
+
+  // 迭代剥离其余模板（最多 15 层嵌套）
+  for (let i = 0; i < 15; i++) {
+    const next = text.replace(/\{\{[^{}]*\}\}/g, '')
+    if (next === text)
+      break
+    text = next
   }
 
-  blocks.sort((a, b) => a.pos - b.pos)
-  let paragraphs = blocks.map(b => b.text)
+  // 处理 <poem>...</poem>：保留段落，将单换行合并
+  text = text.replace(/<poem[^>]*>([\s\S]*?)<\/poem>/gi, (_, inner: string) => {
+    return inner
+      .replace(/<br\s*\/?>/gi, '')
+      .replace(/\r?\n\s*\n/g, '\n\n')
+      .replace(/([^\n])\r?\n([^\n])/g, '$1$2')
+  })
 
-  // 对纯诗歌且 <p> 很少的页面（如琵琶行），回退按 <br> 切块提取正文
-  if (spec.category === '经典古诗' && paragraphs.join('').length < 320 && cleaned.includes('<br')) {
-    const rawFallback = cleaned
-      .replace(/<\/?(?:div|p|section|article|blockquote|dd|dt|dl)[^>]*>/gi, '\n')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .split(/\n+/)
-      .map(line => normalizeText(line))
-      .filter(line => !isNoiseParagraph(line, spec))
-    if (rawFallback.join('').length > paragraphs.join('').length) {
-      paragraphs = rawFallback
-    }
-  }
+  // 去掉分类/文件/语言链接，保留普通维基链接显示文字
+  text = text.replace(/\[\[(?:Category|分類|分类|File|Image|檔案|文件|zh-[a-z]+):[^\]]*\]\]/gi, '')
+  text = text.replace(/\[\[[^\]|]*\|([^\]]+)\]\]/g, '$1')
+  text = text.replace(/\[\[([^\]]+)\]\]/g, '$1')
+  text = text.replace(/\[https?:\/\/[^\s\]]+\s+([^\s\]][^\]]*)\]/g, '$1')
+  text = text.replace(/\[https?:\/\/\S+\]/g, '')
 
-  // 若末尾是短落款日期/签名则裁掉
+  // 去掉标题行、表格、列表标记和强调符号
+  text = text.replace(/^\{[|!][\s\S]+?^\|\}/gm, '')
+  text = text.replace(/^=.*?=\s*$/gm, '')
+  text = text.replace(/'{3,}/g, '').replace(/''/g, '')
+  text = text.replace(/<br\s*\/?>/gi, '\n')
+  text = text.replace(/<\/?(?:div|span|center|blockquote|p|font|small|big|sub|sup|[biu]|ruby|rt|rp|section|table|tr|td|th)[^>]*>/gi, '')
+  text = text.replace(/__[A-Z]+__/g, '')
+  text = text.replace(/^[;:*#>-]+\s*/gm, '')
+  text = text.replace(/^\s*\|.*$/gm, '')
+  text = text.replace(/\[\[|\]\]|\{\{|\}\}/g, '')
+
+  const paragraphs = text
+    .split(/\r?\n+/)
+    .map(line => normalizeText(line))
+    .filter(line => !isNoiseParagraph(line, spec))
+
   while (paragraphs.length > 1) {
     const last = paragraphs[paragraphs.length - 1]!
     if (last.length <= 24 && (/\d{4}年/.test(last) || /^民国|^一九|^二〇|月\s*[一二三四五六七八九十\d]+日|^[—－]+/.test(last))) {
@@ -515,55 +1129,74 @@ function extractParagraphsFromHtml(rawHtml: string, spec: ClassicSpec): string[]
   return paragraphs
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms))
-}
-
-async function fetchPageHtml(wikiTitle: string, attempt = 1): Promise<string> {
+async function fetchBatchWikitext(titles: readonly string[]): Promise<Map<string, string>> {
   const url = new URL('https://zh.wikisource.org/w/api.php')
-  url.searchParams.set('action', 'parse')
-  url.searchParams.set('page', wikiTitle)
-  url.searchParams.set('prop', 'text')
+  url.searchParams.set('action', 'query')
+  url.searchParams.set('titles', titles.join('|'))
+  url.searchParams.set('prop', 'revisions')
+  url.searchParams.set('rvprop', 'content')
+  url.searchParams.set('rvslots', 'main')
   url.searchParams.set('redirects', '1')
+  url.searchParams.set('formatversion', '2')
   url.searchParams.set('format', 'json')
 
   const res = await fetch(url, {
     headers: {
-      'User-Agent': 'TypeRimeCorpusBuilder/1.0 (educational typing trainer)',
+      'User-Agent': 'TypeRimeCorpusBuilder/1.0 (https://type.inshomepgup.com)',
     },
   })
-
-  if (res.status === 429 && attempt <= 4) {
-    const waitMs = 2000 * attempt
-    console.warn(`  ! 429 for "${wikiTitle}", backing off ${waitMs}ms (attempt ${attempt})`)
-    await sleep(waitMs)
-    return fetchPageHtml(wikiTitle, attempt + 1)
-  }
-
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} for "${wikiTitle}"`)
-  }
+  if (!res.ok)
+    throw new Error(`HTTP ${res.status} on batch query`)
 
   const data = await res.json() as {
-    parse?: { text?: { '*'?: string } }
-    error?: { info?: string }
+    query?: {
+      normalized?: Array<{ from: string, to: string }>
+      redirects?: Array<{ from: string, to: string }>
+      pages?: Array<{
+        title: string
+        missing?: boolean
+        revisions?: Array<{ slots?: { main?: { content?: string } } }>
+      }>
+    }
   }
-  if (data.error || !data.parse?.text?.['*']) {
-    throw new Error(data.error?.info ?? `Missing parse text for "${wikiTitle}"`)
+
+  const normMap = new Map((data.query?.normalized ?? []).map(item => [item.from, item.to]))
+  const redirMap = new Map((data.query?.redirects ?? []).map(item => [item.from, item.to]))
+  const contentByTitle = new Map<string, string>()
+  for (const page of data.query?.pages ?? []) {
+    if (page.missing)
+      continue
+    const body = page.revisions?.[0]?.slots?.main?.content
+    if (body)
+      contentByTitle.set(page.title, body)
   }
-  return data.parse.text['*']
+
+  const result = new Map<string, string>()
+  for (const rawTitle of titles) {
+    let resolved = rawTitle
+    if (normMap.has(resolved))
+      resolved = normMap.get(resolved)!
+    for (let hop = 0; hop < 4 && redirMap.has(resolved); hop++) {
+      resolved = redirMap.get(resolved)!
+    }
+    const content = contentByTitle.get(resolved)
+    if (content)
+      result.set(rawTitle, content)
+  }
+  return result
 }
 
 async function main(): Promise<void> {
   const outPath = path.resolve(import.meta.dirname, './classics-corpus.json')
   const { readFile } = await import('node:fs/promises')
+  const fetchMissing = process.argv.includes('--missing')
   const onlyArg = process.argv.find(arg => arg.startsWith('--only='))
   const onlySet = onlyArg
     ? new Set(onlyArg.slice('--only='.length).split(',').map(s => s.trim()).filter(Boolean))
     : null
 
   const existingById = new Map<string, ArticleItem>()
-  if (onlySet) {
+  if (onlySet || fetchMissing) {
     try {
       const existing = JSON.parse(await readFile(outPath, 'utf8')) as ArticleItem[]
       for (const item of existing)
@@ -574,64 +1207,76 @@ async function main(): Promise<void> {
     }
   }
 
-  const articles: ArticleItem[] = []
+  const pendingSpecs = CLASSIC_SPECS.filter((spec) => {
+    if (onlySet)
+      return onlySet.has(spec.id)
+    if (fetchMissing)
+      return !existingById.has(spec.id)
+    return true
+  })
+
+  console.log(`Batch fetching ${pendingSpecs.length} public-domain classics from zh.wikisource.org (${existingById.size} cached)...`)
+
+  const fetchedById = new Map<string, ArticleItem>()
   const failed: Array<{ title: string, reason: string }> = []
 
-  console.log(`Fetching ${onlySet ? onlySet.size : CLASSIC_SPECS.length} public-domain classics from zh.wikisource.org...`)
+  const BATCH_SIZE = 20
+  for (let i = 0; i < pendingSpecs.length; i += BATCH_SIZE) {
+    const chunk = pendingSpecs.slice(i, i + BATCH_SIZE)
+    console.log(`  → Fetching batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(pendingSpecs.length / BATCH_SIZE)} (${chunk.length} items)...`)
+    const map = await fetchBatchWikitext(chunk.map(item => item.wikiTitle))
 
-  for (let i = 0; i < CLASSIC_SPECS.length; i++) {
-    const spec = CLASSIC_SPECS[i]!
-    if (onlySet && !onlySet.has(spec.id)) {
-      const cached = existingById.get(spec.id)
-      if (cached) {
-        articles.push({
-          ...cached,
-          content: cached.content
-            .split('\n')
-            .map(line => normalizeText(line))
-            .filter(Boolean)
-            .join('\n'),
-        })
+    for (const spec of chunk) {
+      const raw = map.get(spec.wikiTitle)
+      if (!raw) {
+        failed.push({ title: spec.title, reason: `missing (${spec.wikiTitle})` })
+        continue
       }
-      continue
-    }
-
-    try {
-      const html = await fetchPageHtml(spec.wikiTitle)
-      const paragraphs = extractParagraphsFromHtml(html, spec)
+      const paragraphs = wikitextToParagraphs(raw, spec)
       const content = paragraphs.join('\n')
       const charCount = [
         ...content.replace(/\n/g, ''),
       ].length
+      const minChars = spec.category === '经典古诗'
+        ? 24
+        : 60
 
-      if (charCount < 60) {
-        console.warn(`  ! [${i + 1}/${CLASSIC_SPECS.length}] SKIP "${spec.title}" (too short: ${charCount} chars)`)
+      if (charCount < minChars) {
         failed.push({ title: spec.title, reason: `too short (${charCount} chars)` })
+        continue
       }
-      else {
-        articles.push({
-          id: spec.id,
-          title: spec.title,
-          category: spec.category,
-          source: spec.author,
-          content,
-        })
-        console.log(`  ✓ [${i + 1}/${CLASSIC_SPECS.length}] ${spec.category} · ${spec.title} (${spec.author}) — ${charCount} chars, ${paragraphs.length} paras`)
-      }
-    }
-    catch (err) {
-      const reason = err instanceof Error
-        ? err.message
-        : String(err)
-      console.error(`  ✗ [${i + 1}/${CLASSIC_SPECS.length}] FAIL "${spec.title}": ${reason}`)
-      failed.push({ title: spec.title, reason })
-      const cached = existingById.get(spec.id)
-      if (cached)
-        articles.push(cached)
+      fetchedById.set(spec.id, {
+        id: spec.id,
+        title: spec.title,
+        category: spec.category,
+        source: spec.author,
+        content,
+      })
+      console.log(`    ✓ ${spec.category} · ${spec.title} (${spec.author}) — ${charCount} chars`)
     }
 
-    if (i < CLASSIC_SPECS.length - 1) {
-      await sleep(1500)
+    if (i + BATCH_SIZE < pendingSpecs.length) {
+      await sleep(800)
+    }
+  }
+
+  const articles: ArticleItem[] = []
+  for (const spec of CLASSIC_SPECS) {
+    const fresh = fetchedById.get(spec.id)
+    if (fresh) {
+      articles.push(fresh)
+      continue
+    }
+    const cached = existingById.get(spec.id)
+    if (cached) {
+      articles.push({
+        ...cached,
+        content: cached.content
+          .split('\n')
+          .map(line => normalizeText(line))
+          .filter(Boolean)
+          .join('\n'),
+      })
     }
   }
 
@@ -639,9 +1284,6 @@ async function main(): Promise<void> {
   console.log(`\n✓ Saved ${articles.length} classics to ${outPath}`)
   if (failed.length > 0) {
     console.warn(`! ${failed.length} skipped/failed:`, failed)
-    process.exitCode = articles.length < 30
-      ? 1
-      : 0
   }
 }
 

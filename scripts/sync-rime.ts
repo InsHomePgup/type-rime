@@ -1,15 +1,28 @@
 import type {
   ArticleItem,
+  ArticleMeta,
   DictMeta,
   PinyinEntryTuple,
   TigerCoreFile,
   TigerEntryTuple,
-  TigerSymbolEntry,
 } from '../src/engine/types.ts'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
+import { splitArticleIntoSegments } from '../src/engine/articles.ts'
 import { SEED_ARTICLES } from './articles-seed.ts'
+
+const CATEGORY_CHUNK_MAP: Record<string, string> = {
+  近现代散文: 'modern-prose',
+  近现代小说: 'modern-fiction',
+  经典古诗: 'classic-poetry',
+  古文名篇: 'classic-prose',
+  现代随笔: 'modern-essays',
+}
+
+function getArticleChunkName(category: string): string {
+  return CATEGORY_CHUNK_MAP[category] ?? 'misc'
+}
 
 function resolveRimeDir(): string {
   const args = process.argv.slice(2)
@@ -117,33 +130,6 @@ function parseHuCf(text: string): Map<string, { roots: string, fullCode: string 
     }
   }
   return map
-}
-
-function parseTigerFastSymbols(text: string): TigerSymbolEntry[] {
-  const symbols: TigerSymbolEntry[] = []
-  let inSymbolSection = false
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim()
-    if (line.includes('标点符号 快符')) {
-      inSymbolSection = true
-      continue
-    }
-    if (inSymbolSection && line.includes('#----------其他符号'))
-      break
-    if (!inSymbolSection)
-      continue
-
-    // 快符行通常是注释示例，如：#？\t;w
-    const stripped = line.replace(/^#\s*/, '')
-    const parts = stripped.split('\t')
-    if (parts.length >= 2) {
-      const symbol = parts[0]?.trim()
-      const code = parts[1]?.trim()
-      if (symbol && code && code.startsWith(';'))
-        symbols.push({ symbol, code })
-    }
-  }
-  return symbols
 }
 
 function parseTigerDict(
@@ -264,33 +250,66 @@ async function loadMergedArticles(): Promise<ArticleItem[]> {
 async function main(): Promise<void> {
   const rimeDir = resolveRimeDir()
   const outDir = path.resolve(import.meta.dirname, '../public/data')
-  await mkdir(outDir, { recursive: true })
+  const articlesChunkDir = path.join(outDir, 'articles')
+  await mkdir(articlesChunkDir, { recursive: true })
 
   const [
     dict8105Text,
     core2022Text,
     huCfText,
     tigerDictText,
-    tigerExtText,
     articles,
   ] = await Promise.all([
     readFile(path.join(rimeDir, 'cn_dicts/8105.dict.yaml'), 'utf8'),
     readFile(path.join(rimeDir, 'core2022.dict.yaml'), 'utf8'),
     readFile(path.join(rimeDir, 'opencc/hu_cf.txt'), 'utf8'),
     readFile(path.join(rimeDir, 'tiger.dict.yaml'), 'utf8'),
-    readFile(path.join(rimeDir, 'tiger.extended.dict.yaml'), 'utf8'),
     loadMergedArticles(),
   ])
+
+  const articlesIndex: ArticleMeta[] = []
+  const chunksByName = new Map<string, Record<string, string>>()
+
+  for (const item of articles) {
+    const chunk = getArticleChunkName(item.category)
+    const flatText = item.content.replace(/\n+/g, ' ').trim()
+    const chars = [
+      ...item.content.replace(/\n/g, ''),
+    ]
+    const segments = splitArticleIntoSegments(item.content)
+
+    articlesIndex.push({
+      id: item.id,
+      title: item.title,
+      category: item.category,
+      ...(item.source
+        ? {
+            source: item.source,
+          }
+        : {}),
+      charCount: chars.length,
+      segmentCount: segments.length,
+      excerpt: [
+        ...flatText,
+      ].slice(0, 90).join(''),
+      chunk,
+    })
+
+    let bucket = chunksByName.get(chunk)
+    if (!bucket) {
+      bucket = {}
+      chunksByName.set(chunk, bucket)
+    }
+    bucket[item.id] = item.content
+  }
 
   const pinyin = parse8105(dict8105Text)
   const core2022 = parseCore2022(core2022Text)
   const cfMap = parseHuCf(huCfText)
-  const fastSymbols = parseTigerFastSymbols(tigerExtText)
   const tiger = parseTigerDict(tigerDictText, cfMap, core2022.chars)
 
   const tigerCoreFile: TigerCoreFile = {
     entries: tiger.coreEntries,
-    fastSymbols,
   }
 
   const meta: DictMeta = {
@@ -307,7 +326,6 @@ async function main(): Promise<void> {
       tigerFullChars: tiger.fullEntries.length,
       tigerMultiCodeChars: tiger.multiCodeCount,
       tigerCollisionGroups: tiger.coreCollisionGroups,
-      tigerFastSymbols: fastSymbols.length,
       articles: articles.length,
     },
   }
@@ -316,15 +334,21 @@ async function main(): Promise<void> {
     writeFile(path.join(outDir, 'pinyin-core.json'), JSON.stringify(pinyin.entries)),
     writeFile(path.join(outDir, 'tiger-core.json'), JSON.stringify(tigerCoreFile)),
     writeFile(path.join(outDir, 'tiger-full.json'), JSON.stringify(tiger.fullEntries)),
-    writeFile(path.join(outDir, 'articles.json'), JSON.stringify(articles, null, 2)),
+    writeFile(path.join(outDir, 'articles-index.json'), JSON.stringify(articlesIndex, null, 2)),
     writeFile(path.join(outDir, 'meta.json'), JSON.stringify(meta, null, 2)),
+    rm(path.join(outDir, 'articles.json'), { force: true }),
+    ...[
+      ...chunksByName.entries(),
+    ].map(([chunk, map]) =>
+      writeFile(path.join(articlesChunkDir, `${chunk}.json`), JSON.stringify(map)),
+    ),
   ])
 
   console.log('✓ Synced Rime static DB from:', rimeDir)
   console.log('  - pinyin-core.json:', meta.counts.pinyinChars, 'chars')
-  console.log('  - tiger-core.json:', meta.counts.tigerCoreChars, 'chars,', meta.counts.tigerFastSymbols, 'fast symbols,', meta.counts.tigerCollisionGroups, 'collision groups')
+  console.log('  - tiger-core.json:', meta.counts.tigerCoreChars, 'chars,', meta.counts.tigerCollisionGroups, 'collision groups')
   console.log('  - tiger-full.json:', meta.counts.tigerFullChars, 'chars,', meta.counts.tigerMultiCodeChars, 'multi-code chars')
-  console.log('  - articles.json:', meta.counts.articles, 'articles')
+  console.log('  - articles-index.json:', meta.counts.articles, 'articles across', chunksByName.size, 'chunks')
 }
 
 main().catch((err) => {

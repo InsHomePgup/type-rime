@@ -157,8 +157,8 @@ function onOpenChange(val: boolean): void {
 
 <template>
   <Dialog :open="open" @update:open="onOpenChange">
-    <DialogContent class="p-0 flex flex-col gap-0 max-h-[85vh] overflow-hidden sm:max-w-3xl">
-      <DialogHeader class="px-6 pb-4 pt-5 border-b">
+    <DialogContent class="p-0 rounded-2xl flex flex-col gap-0 max-h-[88dvh] overflow-hidden sm:max-w-3xl">
+      <DialogHeader class="px-4 pb-3.5 pt-4 border-b sm:px-6 sm:pb-4 sm:pt-5">
         <div class="pr-8 flex flex-wrap gap-2 items-center">
           <DialogTitle class="text-lg">
             {{ title }}
@@ -168,19 +168,19 @@ function onOpenChange(val: boolean): void {
           </Badge>
         </div>
         <DialogDescription class="text-xs">
-          点击任意单字可一键切换「已会 / 未会」。开启「跳过熟字」后，已会单字不会在后续轮次中重复出现。
+          点击单字切换熟字状态
         </DialogDescription>
       </DialogHeader>
 
       <!-- Filters & Search & Batch Actions -->
-      <div class="px-6 py-3 border-b bg-muted/20 flex flex-col gap-3">
+      <div class="px-4 py-3 border-b bg-muted/20 flex flex-col gap-3 sm:px-6">
         <div class="flex flex-wrap gap-2 items-center justify-between">
-          <div class="p-0.5 border rounded-lg bg-background flex flex-wrap gap-0.5 items-center">
+          <div class="no-scrollbar p-0.5 border rounded-lg bg-background flex flex-nowrap gap-0.5 max-w-full items-center overflow-x-auto sm:flex-wrap">
             <button
               v-for="tab in filterTabs"
               :key="tab.id"
               type="button"
-              class="text-xs px-2.5 py-1 rounded-md transition-colors tabular-nums"
+              class="text-xs px-2.5 py-1 rounded-md shrink-0 transition-colors tabular-nums"
               :class="activeFilter === tab.id
                 ? 'bg-primary text-primary-foreground font-medium'
                 : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'"
@@ -236,7 +236,7 @@ function onOpenChange(val: boolean): void {
       </div>
 
       <!-- Character Grid -->
-      <div class="px-6 py-4 flex-1 overflow-y-auto">
+      <div class="px-4 py-4 flex-1 overflow-y-auto sm:px-6">
         <div
           v-if="filteredEntries.length === 0"
           class="text-sm text-muted-foreground py-12 text-center"
@@ -250,7 +250,7 @@ function onOpenChange(val: boolean): void {
               v-for="entry in visibleEntries"
               :key="entry.char"
               type="button"
-              class="group px-1.5 py-2 border rounded-lg flex flex-col gap-0.5 transition-all items-center relative"
+              class="group keycap-press px-1.5 py-2 border rounded-xl flex flex-col gap-0.5 transition-all items-center relative"
               :class="STATUS_META[entry.status].cardClass"
               :title="`${entry.char} (${entry.code || '无码'}) · ${STATUS_META[entry.status].label} · 点击切换已会/未会`"
               @click="handleToggleChar(entry.char)"
@@ -275,7 +275,7 @@ function onOpenChange(val: boolean): void {
       </div>
 
       <!-- Legend Footer -->
-      <div class="text-[11px] text-muted-foreground px-6 py-2.5 border-t bg-muted/20 flex flex-wrap gap-4 items-center justify-between">
+      <div class="text-[11px] text-muted-foreground px-4 py-2.5 border-t bg-muted/20 flex flex-wrap gap-3 items-center justify-between sm:px-6">
         <div class="flex flex-wrap gap-3 items-center">
           <span v-for="(meta, status) in STATUS_META" :key="status" class="flex gap-1.5 items-center">
             <span class="rounded-full size-2" :class="meta.dotClass" />

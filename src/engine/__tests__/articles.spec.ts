@@ -1,4 +1,4 @@
-import type { ArticleItem } from '../types'
+import type { ArticleMeta } from '../types'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -57,11 +57,11 @@ describe('article natural segmentation', () => {
 })
 
 describe('built-in classics corpus quality', () => {
-  it('contains >= 30 clean articles across core categories and keeps all 8 legacy IDs', async () => {
-    const raw = await readFile(path.join(dataDir, 'articles.json'), 'utf8')
-    const articles = JSON.parse(raw) as ArticleItem[]
+  it('contains >= 85 clean articles across core categories in lazy chunks and keeps all 8 legacy IDs', async () => {
+    const rawIndex = await readFile(path.join(dataDir, 'articles-index.json'), 'utf8')
+    const articles = JSON.parse(rawIndex) as ArticleMeta[]
 
-    expect(articles.length).toBeGreaterThanOrEqual(30)
+    expect(articles.length).toBeGreaterThanOrEqual(85)
 
     const ids = new Set(articles.map(item => item.id))
     for (const legacyId of [
@@ -88,12 +88,22 @@ describe('built-in classics corpus quality', () => {
       expect(categories.has(cat)).toBe(true)
     }
 
-    for (const article of articles) {
-      expect(article.content.length).toBeGreaterThan(30)
-      expect(article.content).not.toMatch(/<[^>]+>/)
-      expect(article.content).not.toMatch(/[\u200B-\u200D\uFEFF]/)
-      expect(article.content).not.toContain('「')
-      expect(article.content).not.toContain('」')
+    const chunkNames = [
+      ...new Set(articles.map(item => item.chunk)),
+    ]
+    const chunkMaps = new Map<string, Record<string, string>>()
+    for (const chunk of chunkNames) {
+      const rawChunk = await readFile(path.join(dataDir, 'articles', `${chunk}.json`), 'utf8')
+      chunkMaps.set(chunk, JSON.parse(rawChunk) as Record<string, string>)
+    }
+
+    for (const meta of articles) {
+      const content = chunkMaps.get(meta.chunk)?.[meta.id] ?? ''
+      expect(content.length).toBeGreaterThan(20)
+      expect(content).not.toMatch(/<[^>]+>/)
+      expect(content).not.toMatch(/[\u200B-\u200D\uFEFF]/)
+      expect(content).not.toContain('「')
+      expect(content).not.toContain('」')
     }
   })
 })

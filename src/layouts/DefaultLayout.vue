@@ -1,66 +1,116 @@
 <script setup lang="ts">
-import { Keyboard } from '@lucide/vue'
+import { BookOpen, Keyboard, Layers, SlidersHorizontal } from '@lucide/vue'
+
+const route = useRoute()
 
 const links = [
   {
     to: '/',
     label: '练习台',
+    icon: Keyboard,
   },
   {
     to: '/drills',
-    label: '专项训练',
+    label: '形码专项',
+    icon: Layers,
   },
   {
     to: '/articles',
     label: '文章跟打',
+    icon: BookOpen,
   },
   {
     to: '/settings',
     label: '设置',
+    icon: SlidersHorizontal,
   },
 ] as const
+
+const currentTitle = computed(() => {
+  return links.find(item => item.to === route.path)?.label ?? '练习台'
+})
+
+function isActive(to: string): boolean {
+  return route.path === to
+}
 </script>
 
 <template>
-  <div class="text-foreground bg-background flex flex-col min-h-screen">
-    <header class="border-b bg-background/80 top-0 sticky z-20 backdrop-blur">
-      <div class="mx-auto px-4 flex gap-4 h-14 max-w-6xl items-center justify-between">
-        <div class="flex gap-6 items-center">
-          <RouterLink to="/" class="tracking-tight font-semibold flex gap-2 items-center">
-            <span class="text-primary-foreground rounded-lg bg-primary flex size-7 items-center justify-center">
-              <Keyboard class="size-4" />
+  <div class="text-foreground flex flex-col min-h-dvh">
+    <!-- Top Header: sleek desktop floating pill nav & compact mobile header -->
+    <header class="border-b border-border/70 bg-background/80 top-0 sticky z-20 backdrop-blur-xl">
+      <div class="mx-auto px-3.5 flex gap-3 h-12 max-w-5xl items-center justify-between sm:px-6 md:h-15">
+        <div class="flex gap-2.5 min-w-0 items-center">
+          <RouterLink to="/" class="tracking-tight font-semibold flex shrink-0 gap-2 items-center">
+            <span class="keycap-press text-primary-foreground rounded-xl bg-primary flex size-7 shadow-sm items-center justify-center md:size-8">
+              <Keyboard class="size-3.5 md:size-4" />
             </span>
-            <span class="text-base">TypeRime</span>
+            <span class="text-[15px] md:text-base">TypeRime</span>
           </RouterLink>
-
-          <nav class="flex gap-1 items-center">
-            <RouterLink
-              v-for="link in links"
-              :key="link.to"
-              :to="link.to"
-              class="text-sm text-muted-foreground px-3 py-1.5 rounded-md transition-colors hover:text-accent-foreground hover:bg-accent"
-              exact-active-class="bg-accent text-accent-foreground font-medium"
-            >
-              {{ link.label }}
-            </RouterLink>
-          </nav>
+          <span class="text-xs text-muted-foreground truncate md:hidden">· {{ currentTitle }}</span>
         </div>
 
-        <div class="flex gap-2 items-center">
+        <!-- PC Floating Pill Nav -->
+        <nav
+          aria-label="主导航"
+          class="p-1 border border-border/60 rounded-full bg-muted/65 gap-0.5 hidden items-center md:flex"
+        >
+          <RouterLink
+            v-for="link in links"
+            :key="link.to"
+            :to="link.to"
+            class="text-sm px-3.5 py-1.5 rounded-full flex gap-1.5 transition-all items-center"
+            :class="isActive(link.to)
+              ? 'bg-background text-foreground font-medium shadow-xs'
+              : 'text-muted-foreground hover:text-foreground'"
+          >
+            <component :is="link.icon" class="size-3.5" />
+            <span>{{ link.label }}</span>
+          </RouterLink>
+        </nav>
+
+        <div class="flex shrink-0 gap-1.5 items-center">
           <ThemeToggle />
         </div>
       </div>
     </header>
 
-    <main class="mx-auto px-4 py-8 flex-1 max-w-6xl w-full">
+    <!-- Main Workspace -->
+    <main class="mx-auto px-3.5 pb-24 pt-4 flex-1 max-w-5xl w-full sm:px-6 md:pb-10 md:pt-7">
       <slot />
     </main>
 
-    <footer class="border-t">
-      <div class="text-xs text-muted-foreground mx-auto px-4 py-4 flex flex-wrap gap-2 max-w-6xl items-center justify-between">
-        <span>TypeRime · MiSans · 使用系统输入法直接跟打</span>
-        <span>全拼 · 双拼自然码 · 虎码单字（最简码）参考提示</span>
+    <!-- Desktop Footer -->
+    <footer class="border-t border-border/60 hidden md:block">
+      <div class="text-xs text-muted-foreground mx-auto px-6 py-4 flex flex-wrap gap-2 max-w-5xl items-center justify-between">
+        <span>TypeRime</span>
+        <span>拼音 · 形码</span>
       </div>
     </footer>
+
+    <!-- Mobile Bottom Fixed 4-Tab Bar -->
+    <nav
+      aria-label="移动端主导航"
+      class="safe-bottom border-t border-border/80 bg-background/92 inset-x-0 bottom-0 fixed z-30 backdrop-blur-xl md:hidden"
+    >
+      <div class="grid grid-cols-4 h-14">
+        <RouterLink
+          v-for="link in links"
+          :key="link.to"
+          :to="link.to"
+          class="flex flex-col gap-0.5 transition-colors items-center justify-center relative"
+          :class="isActive(link.to)
+            ? 'text-primary font-medium'
+            : 'text-muted-foreground active:text-foreground'"
+        >
+          <span
+            v-if="isActive(link.to)"
+            class="rounded-full bg-primary h-0.5 w-6 top-0 absolute"
+          />
+          <component :is="link.icon" class="size-[18px]" />
+          <span class="text-[11px] leading-none">{{ link.label }}</span>
+        </RouterLink>
+      </div>
+    </nav>
   </div>
 </template>

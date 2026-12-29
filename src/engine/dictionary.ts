@@ -1,12 +1,11 @@
 import type {
   ArticleItem,
+  ArticleMeta,
   DictMeta,
   PinyinEntryTuple,
   TigerCoreFile,
   TigerEntryTuple,
-  TigerSymbolEntry,
 } from './types.ts'
-import { pinyinToZiranma } from './ziranma.ts'
 
 export interface PinyinRecord {
   pinyins: string[]
@@ -23,18 +22,16 @@ export interface TigerRecord {
 export interface DictionaryIndex {
   pinyinEntries: PinyinEntryTuple[]
   pinyinByChar: Map<string, PinyinRecord>
-  charsByQuanpin: Map<string, string[]>
-  charsByZiranma: Map<string, string[]>
+  charsByPinyin: Map<string, string[]>
   tigerEntries: TigerEntryTuple[]
   tigerByChar: Map<string, TigerRecord>
   charsByTigerCode: Map<string, string[]>
-  tigerFastSymbols: TigerSymbolEntry[]
   tigerOneKeyChars: string[]
 }
 
 export interface LoadedCoreData {
   index: DictionaryIndex
-  articles: ArticleItem[]
+  articles: ArticleMeta[]
   meta: DictMeta
 }
 
@@ -74,16 +71,12 @@ export function buildDictionaryIndex(
   tigerCore: TigerCoreFile,
 ): DictionaryIndex {
   const pinyinByChar = new Map<string, PinyinRecord>()
-  const rawQuanpin = new Map<string, Array<{ char: string, weight: number }>>()
-  const rawZiranma = new Map<string, Array<{ char: string, weight: number }>>()
+  const rawPinyin = new Map<string, Array<{ char: string, weight: number }>>()
 
   for (const [char, pinyins, weight] of pinyinEntries) {
     pinyinByChar.set(char, { pinyins, weight })
     for (const py of pinyins) {
-      appendUniqueSorted(rawQuanpin, py, char, weight)
-      const zrm = pinyinToZiranma(py)
-      for (const code of zrm.accepted)
-        appendUniqueSorted(rawZiranma, code, char, weight)
+      appendUniqueSorted(rawPinyin, py, char, weight)
     }
   }
 
@@ -101,26 +94,21 @@ export function buildDictionaryIndex(
     }
   }
 
-  for (const item of tigerCore.fastSymbols) {
-    appendUniqueSorted(rawTiger, item.code, item.symbol, 1)
-  }
-
   oneKeyCandidates.sort((a, b) => b.weight - a.weight)
 
   return {
     pinyinEntries,
     pinyinByChar,
-    charsByQuanpin: finalizeSortedMap(rawQuanpin),
-    charsByZiranma: finalizeSortedMap(rawZiranma),
+    charsByPinyin: finalizeSortedMap(rawPinyin),
     tigerEntries: tigerCore.entries,
     tigerByChar,
     charsByTigerCode: finalizeSortedMap(rawTiger),
-    tigerFastSymbols: tigerCore.fastSymbols,
     tigerOneKeyChars: oneKeyCandidates.map(item => item.char),
   }
 }
 
 let cachedCorePromise: Promise<LoadedCoreData> | null = null
+const articleChunkCache = new Map<string, Promise<Record<string, string>>>()
 
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url)
@@ -129,12 +117,31 @@ async function fetchJson<T>(url: string): Promise<T> {
   return await res.json() as T
 }
 
+export function loadArticleChunk(chunk: string): Promise<Record<string, string>> {
+  let promise = articleChunkCache.get(chunk)
+  if (!promise) {
+    promise = fetchJson<Record<string, string>>(`/data/articles/${chunk}.json`).catch((err) => {
+      articleChunkCache.delete(chunk)
+      throw err
+    })
+    articleChunkCache.set(chunk, promise)
+  }
+  return promise
+}
+
+export async function loadArticleContent(article: ArticleMeta | ArticleItem): Promise<string> {
+  if ('content' in article)
+    return article.content
+  const chunkMap = await loadArticleChunk(article.chunk)
+  return chunkMap[article.id] ?? ''
+}
+
 export function loadCoreDictionary(): Promise<LoadedCoreData> {
   if (!cachedCorePromise) {
     cachedCorePromise = Promise.all([
       fetchJson<PinyinEntryTuple[]>('/data/pinyin-core.json'),
       fetchJson<TigerCoreFile>('/data/tiger-core.json'),
-      fetchJson<ArticleItem[]>('/data/articles.json'),
+      fetchJson<ArticleMeta[]>('/data/articles-index.json'),
       fetchJson<DictMeta>('/data/meta.json'),
     ]).then(([pinyinEntries, tigerCore, articles, meta]) => ({
       index: buildDictionaryIndex(pinyinEntries, tigerCore),

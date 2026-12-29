@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-TypeRime — 纯前端静态码表驱动的现代中文打字练字台（全拼 · 自然码双拼 · 虎码单字最简码），部署于 Cloudflare Pages。
+TypeRime — 纯前端静态码表驱动的现代中文打字练字台（拼音 · 形码/虎码最简码），部署于 Cloudflare Pages。
 
 ## 技术栈与约束
 
@@ -16,7 +16,6 @@ TypeRime — 纯前端静态码表驱动的现代中文打字练字台（全拼 
 - **只读引用 Rime 仓库**：`pnpm sync:rime` 默认读取 `../MyRimeConfig/rime/`，**严禁写入或修改 `MyRimeConfig`**。
 - **Rime 虎码文件为 CRLF**：解析 `tiger.dict.yaml`、`tiger.extended.dict.yaml`、`core2022.dict.yaml`、`opencc/hu_cf.txt` 时务必按 `/\r?\n/` 分割并清理 `\r`。
 - **虎码最简码原则**：本应用默认以 `tiger.dict.yaml` 中每个字的实际简码作为标准判定（如 `的 -> u`、`好 -> bh`、`想 -> eqh`），同时保留容错多码（如 `燕 -> ['ldac', 'ladc']`）。`hu_cf.txt` 提供字根拆解与完整四码供提示与薄弱字根反推。
-- **自然码代数单一事实源**：`src/engine/ziranma.ts` 是全拼转自然码双拼的唯一实现，与 `MyRimeConfig/rime/double_pinyin.schema.yaml` 的 `speller/algebra` 保持严格一致。
 
 ## 验证命令
 

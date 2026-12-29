@@ -24,18 +24,17 @@ beforeAll(async () => {
 })
 
 describe('native-IME follow-typing engine', () => {
-  it('provides accurate hints across all 3 schemes', () => {
+  it('provides accurate hints across both pinyin and shape modes', () => {
     expect(splitTigerCodeHint('eqh', 'eqhx')).toEqual({ code: 'eqh', omittedSuffix: 'x' })
-    expect(getTargetCharHint('tiger', '的', index)?.primaryCode).toBe('u')
-    expect(getTargetCharHint('tiger', '想', index)?.primaryCode).toBe('eqh')
-    expect(getTargetCharHint('ziranma', '中', index)?.primaryCode).toBe('vs')
-    expect(getTargetCharHint('ziranma', '爱', index)?.acceptedCodes).toEqual(expect.arrayContaining(['ai', 'al']))
-    expect(getTargetCharHint('quanpin', '长', index)?.acceptedCodes).toEqual(expect.arrayContaining(['chang', 'zhang']))
+    expect(getTargetCharHint('shape', '的', index)?.primaryCode).toBe('u')
+    expect(getTargetCharHint('shape', '想', index)?.primaryCode).toBe('eqh')
+    expect(getTargetCharHint('pinyin', '中', index)?.primaryCode).toBe('zhong')
+    expect(getTargetCharHint('pinyin', '长', index)?.acceptedCodes).toEqual(expect.arrayContaining(['chang', 'zhang']))
   })
 
   it('tracks continuous phrase commits, errors, and backspace corrections', () => {
     const session = createTypingSession('我们每天', index, {
-      scheme: 'tiger',
+      mode: 'shape',
       skipPunctuation: true,
     })
 
@@ -64,7 +63,7 @@ describe('native-IME follow-typing engine', () => {
 
   it('skips punctuation in target text and strips accidental user punctuation', () => {
     const session = createTypingSession('你好，世界。', index, {
-      scheme: 'ziranma',
+      mode: 'pinyin',
       skipPunctuation: true,
     })
 
@@ -80,7 +79,7 @@ describe('native-IME follow-typing engine', () => {
 
   it('enforces exact punctuation when skipPunctuation is false', () => {
     const session = createTypingSession('你，好', index, {
-      scheme: 'quanpin',
+      mode: 'pinyin',
       skipPunctuation: false,
     })
 
@@ -91,7 +90,7 @@ describe('native-IME follow-typing engine', () => {
 
   it('ignores modifier keys and computes kps / avgCodeLength / slow chars', () => {
     const session = createTypingSession('的好', index, {
-      scheme: 'tiger',
+      mode: 'shape',
       skipPunctuation: true,
     })
 

@@ -1,6 +1,6 @@
 import type { DictionaryIndex } from './dictionary.ts'
 import type { TargetCharHint } from './scheme.ts'
-import type { SchemeId } from './types.ts'
+import type { PracticeMode } from './types.ts'
 import { getTargetCharHint, isChinesePunctuation } from './scheme.ts'
 
 export type HintMode = 'full' | 'structure' | 'hesitate' | 'blind'
@@ -25,7 +25,7 @@ export interface CharRecord {
 }
 
 export interface TypingSessionOptions {
-  scheme: SchemeId
+  mode: PracticeMode
   skipPunctuation: boolean
 }
 
@@ -211,7 +211,7 @@ export function createTypingSession(
         }
       }
       else if (!recordedByPos.has(i)) {
-        const hint = getTargetCharHint(options.scheme, expected, index)
+        const hint = getTargetCharHint(options.mode, expected, index)
         recordedByPos.set(i, {
           index: typableDisplayIndices[i]!,
           char: expected,
@@ -362,7 +362,7 @@ export function createTypingSession(
       ? (typableChars[activeTypablePos] ?? null)
       : null
     const targetHint = targetChar
-      ? getTargetCharHint(options.scheme, targetChar, index)
+      ? getTargetCharHint(options.mode, targetChar, index)
       : null
 
     return {

@@ -4,78 +4,214 @@
     -apple-system, sans-serif;
   --font-mono: 'Maple Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --radius: 0.625rem;
-  --background: oklch(0.99 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #007aff;
-  --primary-foreground: #ffffff;
-  --secondary: oklch(0.96 0.004 247);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.96 0.004 247);
-  --muted-foreground: oklch(0.5 0.01 247);
-  --accent: oklch(0.955 0.006 247);
-  --accent-foreground: oklch(0.18 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.91 0.005 247);
-  --input: oklch(0.91 0.005 247);
-  --ring: #007aff;
-  --chart-1: #007aff;
-  --chart-2: #34c759;
-  --chart-3: #ff9500;
-  --chart-4: #af52de;
-  --chart-5: #ff3b30;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: #007aff;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: oklch(0.96 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.92 0 0);
-  --sidebar-ring: #007aff;
+  /* Default: 纸墨文房 (Ink & Paper - Light) */
+  --radius: 0.875rem;
+  --background: #f6f3ec;
+  --foreground: #22201d;
+  --card: #fffdf9;
+  --card-foreground: #22201d;
+  --popover: #fffdf9;
+  --popover-foreground: #22201d;
+  --primary: #2d5a7b;
+  --primary-foreground: #fbfaf7;
+  --secondary: #ede8dc;
+  --secondary-foreground: #2f2b25;
+  --muted: #eee9de;
+  --muted-foreground: #6f695f;
+  --accent: #e6dfd1;
+  --accent-foreground: #22201d;
+  --destructive: #c44536;
+  --destructive-foreground: #fffaf9;
+  --border: #e2dacb;
+  --input: #dcd3c2;
+  --ring: #2d5a7b;
+  --stage-bg: #fffdf9;
+  --stage-shadow: 0 12px 32px -16px rgba(45, 38, 28, 0.14), 0 1px 3px rgba(45, 38, 28, 0.06);
+  --ambient-glow: radial-gradient(ellipse 80% 42% at 50% -8%, rgba(45, 90, 123, 0.08), transparent 70%);
+  --chart-1: #2d5a7b;
+  --chart-2: #3b7a57;
+  --chart-3: #c77d24;
+  --chart-4: #6c5b7b;
+  --chart-5: #c44536;
+  --sidebar: #f2eee4;
+  --sidebar-foreground: #22201d;
+  --sidebar-primary: #2d5a7b;
+  --sidebar-primary-foreground: #fbfaf7;
+  --sidebar-accent: #e6dfd1;
+  --sidebar-accent-foreground: #22201d;
+  --sidebar-border: #e2dacb;
+  --sidebar-ring: #2d5a7b;
 }
 
-.dark {
-  --background: oklch(0.155 0.004 247);
-  --foreground: oklch(0.97 0 0);
-  --card: oklch(0.205 0.005 247);
-  --card-foreground: oklch(0.97 0 0);
-  --popover: oklch(0.205 0.005 247);
-  --popover-foreground: oklch(0.97 0 0);
-  --primary: #0a84ff;
-  --primary-foreground: #ffffff;
-  --secondary: oklch(0.26 0.006 247);
-  --secondary-foreground: oklch(0.97 0 0);
-  --muted: oklch(0.26 0.006 247);
-  --muted-foreground: oklch(0.68 0.01 247);
-  --accent: oklch(0.27 0.006 247);
-  --accent-foreground: oklch(0.97 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.145 0 0);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: #0a84ff;
-  --chart-1: #0a84ff;
-  --chart-2: #30d158;
-  --chart-3: #ff9f0a;
-  --chart-4: #bf5af2;
-  --chart-5: #ff453a;
-  --sidebar: oklch(0.19 0 0);
-  --sidebar-foreground: oklch(0.97 0 0);
-  --sidebar-primary: #0a84ff;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: oklch(0.26 0 0);
-  --sidebar-accent-foreground: oklch(0.97 0 0);
-  --sidebar-border: oklch(1 0 0 / 12%);
-  --sidebar-ring: #0a84ff;
+[data-font-family='misans'] {
+  --font-sans:
+    'MiSans', 'MiSans VF', 'MiSans Normal', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui,
+    -apple-system, sans-serif;
+}
+
+[data-font-family='wenkai'] {
+  --font-sans: 'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
+}
+
+[data-font-family='serif'] {
+  --font-sans: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+}
+
+[data-font-family='system'] {
+  --font-sans: system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+.dark,
+.dark[data-theme-style='ink'] {
+  --background: #161513;
+  --foreground: #ebe6dc;
+  --card: #1e1c19;
+  --card-foreground: #ebe6dc;
+  --popover: #23201d;
+  --popover-foreground: #ebe6dc;
+  --primary: #72accf;
+  --primary-foreground: #111518;
+  --secondary: #292622;
+  --secondary-foreground: #e5dfd3;
+  --muted: #26231f;
+  --muted-foreground: #9b9387;
+  --accent: #312d28;
+  --accent-foreground: #f2ede3;
+  --destructive: #e06c5d;
+  --destructive-foreground: #161513;
+  --border: rgba(235, 226, 210, 0.11);
+  --input: rgba(235, 226, 210, 0.16);
+  --ring: #72accf;
+  --stage-bg: #1c1a17;
+  --stage-shadow: 0 20px 44px -20px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 248, 235, 0.05) inset;
+  --ambient-glow: radial-gradient(ellipse 80% 42% at 50% -8%, rgba(114, 172, 207, 0.09), transparent 70%);
+  --chart-1: #72accf;
+  --chart-2: #5fb886;
+  --chart-3: #e3a857;
+  --chart-4: #a792c8;
+  --chart-5: #e06c5d;
+  --sidebar: #1a1815;
+  --sidebar-foreground: #ebe6dc;
+  --sidebar-primary: #72accf;
+  --sidebar-primary-foreground: #111518;
+  --sidebar-accent: #2c2823;
+  --sidebar-accent-foreground: #ebe6dc;
+  --sidebar-border: rgba(235, 226, 210, 0.11);
+  --sidebar-ring: #72accf;
+}
+
+/* 极客焦点 (Focus - Light) */
+[data-theme-style='focus'] {
+  --radius: 0.75rem;
+  --background: #f3f5f8;
+  --foreground: #14171f;
+  --card: #ffffff;
+  --card-foreground: #14171f;
+  --popover: #ffffff;
+  --popover-foreground: #14171f;
+  --primary: #0f766e;
+  --primary-foreground: #f8fafc;
+  --secondary: #e7ebf0;
+  --secondary-foreground: #1f2430;
+  --muted: #eaeef3;
+  --muted-foreground: #5f6878;
+  --accent: #e1e6ed;
+  --accent-foreground: #14171f;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #dfe4ec;
+  --input: #d2d9e4;
+  --ring: #0f766e;
+  --stage-bg: #ffffff;
+  --stage-shadow: 0 8px 26px -18px rgba(15, 23, 42, 0.18), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --ambient-glow: radial-gradient(ellipse 75% 40% at 50% -10%, rgba(15, 118, 110, 0.08), transparent 70%);
+}
+
+/* 极客焦点 (Focus - Dark) */
+.dark[data-theme-style='focus'] {
+  --background: #111318;
+  --foreground: #e6e9ef;
+  --card: #181b22;
+  --card-foreground: #e6e9ef;
+  --popover: #1c2029;
+  --popover-foreground: #e6e9ef;
+  --primary: #e2b714;
+  --primary-foreground: #14120a;
+  --secondary: #222630;
+  --secondary-foreground: #e0e4ec;
+  --muted: #1e222b;
+  --muted-foreground: #8c95a6;
+  --accent: #272c37;
+  --accent-foreground: #f1f3f7;
+  --destructive: #ef5350;
+  --destructive-foreground: #14120a;
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #e2b714;
+  --stage-bg: #161920;
+  --stage-shadow: 0 22px 48px -24px rgba(0, 0, 0, 0.72), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  --ambient-glow: radial-gradient(ellipse 75% 40% at 50% -10%, rgba(226, 183, 20, 0.08), transparent 70%);
+}
+
+/* 键帽触感 (Keycap - Light) */
+[data-theme-style='keycap'] {
+  --radius: 0.75rem;
+  --background: #e9e6df;
+  --foreground: #1f1e1c;
+  --card: #f7f5f0;
+  --card-foreground: #1f1e1c;
+  --popover: #faf8f4;
+  --popover-foreground: #1f1e1c;
+  --primary: #d95d2b;
+  --primary-foreground: #fffaf6;
+  --secondary: #dfd9cc;
+  --secondary-foreground: #2c2924;
+  --muted: #e1dcd1;
+  --muted-foreground: #666057;
+  --accent: #d7d0c2;
+  --accent-foreground: #1f1e1c;
+  --destructive: #c83232;
+  --destructive-foreground: #fffaf9;
+  --border: #cec8bc;
+  --input: #c3bcaf;
+  --ring: #d95d2b;
+  --stage-bg: #f7f5f0;
+  --stage-shadow: 0 4px 0 #cfc9bc, 0 14px 28px -12px rgba(31, 30, 28, 0.16);
+  --ambient-glow: radial-gradient(ellipse 80% 42% at 50% -8%, rgba(217, 93, 43, 0.07), transparent 70%);
+}
+
+/* 键帽触感 (Keycap - Dark) */
+.dark[data-theme-style='keycap'] {
+  --background: #181a1f;
+  --foreground: #eceae4;
+  --card: #22252c;
+  --card-foreground: #eceae4;
+  --popover: #262a32;
+  --popover-foreground: #eceae4;
+  --primary: #f07b3f;
+  --primary-foreground: #181410;
+  --secondary: #2c303a;
+  --secondary-foreground: #e5e2db;
+  --muted: #282c35;
+  --muted-foreground: #969ba6;
+  --accent: #323743;
+  --accent-foreground: #f4f2ec;
+  --destructive: #ee5a5a;
+  --destructive-foreground: #181410;
+  --border: #353a46;
+  --input: #3e4452;
+  --ring: #f07b3f;
+  --stage-bg: #20232a;
+  --stage-shadow: 0 4px 0 #0e1014, 0 18px 34px -12px rgba(0, 0, 0, 0.65);
+  --ambient-glow: radial-gradient(ellipse 80% 42% at 50% -8%, rgba(240, 123, 63, 0.09), transparent 70%);
 }
 
 * {
   border-color: var(--border);
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -88,5 +224,79 @@ body {
 
 body {
   background-color: var(--background);
+  background-image: var(--ambient-glow);
+  background-attachment: fixed;
   color: var(--foreground);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.typing-stage-surface {
+  background-color: var(--stage-bg);
+  box-shadow: var(--stage-shadow);
+}
+
+.keycap-chip {
+  background-color: var(--background);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+[data-theme-style='keycap'] [data-slot='card'] {
+  box-shadow: 0 3px 0 var(--border);
+}
+
+[data-theme-style='keycap'] .keycap-chip,
+[data-theme-style='keycap'] .keycap-press {
+  box-shadow:
+    0 2px 0 var(--border),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.08s ease;
+}
+
+.dark[data-theme-style='keycap'] .keycap-chip,
+.dark[data-theme-style='keycap'] .keycap-press {
+  box-shadow:
+    0 2px 0 #0e1014,
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+[data-theme-style='keycap'] .keycap-press:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+.dark[data-theme-style='keycap'] .keycap-press:active {
+  box-shadow: 0 1px 0 #0e1014;
+}
+
+@keyframes typing-caret-pulse {
+  0%,
+  100% {
+    border-bottom-color: var(--primary);
+  }
+  50% {
+    border-bottom-color: transparent;
+  }
+}
+
+.typing-caret-cell {
+  border-bottom: 2px solid var(--primary);
+  animation: typing-caret-pulse 1.15s ease-in-out infinite;
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

@@ -2,9 +2,27 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>TypeRime — 现代中文打字练字台（全拼 · 自然码双拼 · 虎码单字）</title>
+    <title>TypeRime — 现代中文打字练字台（拼音 · 形码）</title>
+    <script>
+      ;(() => {
+        try {
+          const saved = localStorage.getItem('type-rime:visual-theme:v1')
+          const theme = saved === 'focus' || saved === 'keycap' ? saved : 'ink'
+          document.documentElement.dataset.themeStyle = theme
+
+          const rawSettings = localStorage.getItem('type-rime:settings:v2')
+          const parsed = rawSettings ? JSON.parse(rawSettings) : null
+          const ff = parsed && parsed.fontFamily
+          const font = ff === 'wenkai' || ff === 'serif' || ff === 'system' ? ff : 'misans'
+          document.documentElement.dataset.fontFamily = font
+        } catch {
+          document.documentElement.dataset.themeStyle = 'ink'
+          document.documentElement.dataset.fontFamily = 'misans'
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>

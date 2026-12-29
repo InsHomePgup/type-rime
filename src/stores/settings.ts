@@ -1,43 +1,41 @@
-import type { SchemeId } from '@/engine/types'
+import type { PracticeMode } from '@/engine/types'
 import type { FontSizeOption, HintMode } from '@/engine/typing-session'
+import type { FontFamilyOption } from '@/lib/fonts'
+import { isFontFamilyOption } from '@/lib/fonts'
 
 export interface UserSettings {
-  scheme: SchemeId
+  mode: PracticeMode
   hintMode: HintMode
   hesitateMs: number
+  fontFamily: FontFamilyOption
   fontSize: FontSizeOption
   skipPunctuation: boolean
   keySound: boolean
   zenMode: boolean
   charCount: number
-  presetId: string
+  pinyinPresetId: string
+  shapePresetId: string
   skipMasteredChars: boolean
   tigerStreakToMaster: 1 | 2 | 3
   tigerFastThresholdMs: number
-  skipMasteredSyllables: boolean
-  ziranmaStreakToMaster: 1 | 2 | 3
-  ziranmaFastThresholdMs: number
-  ziranmaShowPinyinInDrill: boolean
   articleSegmentMode: 'segment' | 'full'
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
-  scheme: 'tiger',
+  mode: 'shape',
   hintMode: 'hesitate',
   hesitateMs: 1200,
+  fontFamily: 'misans',
   fontSize: 'lg',
   skipPunctuation: true,
   keySound: false,
   zenMode: false,
   charCount: 50,
-  presetId: 'tiger-front-1',
+  pinyinPresetId: 'article:freq-01',
+  shapePresetId: 'tiger-front-1',
   skipMasteredChars: true,
   tigerStreakToMaster: 2,
   tigerFastThresholdMs: 1500,
-  skipMasteredSyllables: true,
-  ziranmaStreakToMaster: 2,
-  ziranmaFastThresholdMs: 1000,
-  ziranmaShowPinyinInDrill: true,
   articleSegmentMode: 'segment',
 }
 
@@ -46,13 +44,55 @@ export const useSettingsStore = defineStore('settings', () => {
     mergeDefaults: true,
   })
 
-  // 迁移旧版默认预设与每轮字数
-  if (state.value.presetId === 'freq-100')
-    state.value.presetId = 'tiger-front-1'
-  else if (state.value.presetId === 'freq-500')
-    state.value.presetId = 'tiger-front-500'
+  // 迁移旧版 scheme / presetId 字段并清理已移除的双拼设置
+  const raw = state.value as unknown as Record<string, unknown>
+  if ('scheme' in raw) {
+    state.value.mode = raw.scheme === 'tiger'
+      ? 'shape'
+      : 'pinyin'
+    delete raw.scheme
+  }
+  if (state.value.mode !== 'pinyin' && state.value.mode !== 'shape') {
+    state.value.mode = 'shape'
+  }
+  if ('presetId' in raw && typeof raw.presetId === 'string') {
+    let legacyPreset = raw.presetId
+    if (legacyPreset === 'freq-100')
+      legacyPreset = 'tiger-front-1'
+    else if (legacyPreset === 'freq-500')
+      legacyPreset = 'tiger-front-500'
+
+    if (legacyPreset.startsWith('article:')) {
+      state.value.pinyinPresetId = legacyPreset
+      if (state.value.mode === 'shape')
+        state.value.shapePresetId = legacyPreset
+    }
+    else {
+      state.value.shapePresetId = legacyPreset
+    }
+    delete raw.presetId
+  }
+  delete raw.skipMasteredSyllables
+  delete raw.ziranmaStreakToMaster
+  delete raw.ziranmaFastThresholdMs
+  delete raw.ziranmaShowPinyinInDrill
+
   if (state.value.charCount === 60)
     state.value.charCount = 50
+  if (!isFontFamilyOption(state.value.fontFamily))
+    state.value.fontFamily = 'misans'
+
+  const activePresetId = computed<string>({
+    get: () => state.value.mode === 'shape'
+      ? state.value.shapePresetId
+      : state.value.pinyinPresetId,
+    set: (val) => {
+      if (state.value.mode === 'shape')
+        state.value.shapePresetId = val
+      else
+        state.value.pinyinPresetId = val
+    },
+  })
 
   function reset(): void {
     state.value = { ...DEFAULT_SETTINGS }
@@ -60,6 +100,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   return {
     state,
+    activePresetId,
     reset,
   }
 })

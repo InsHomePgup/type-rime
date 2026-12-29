@@ -1,6 +1,6 @@
 import type { DictionaryIndex } from './dictionary.ts'
 import type { TigerMasteryMap, TigerMasteryRules } from './tiger-mastery.ts'
-import type { ArticleItem, SchemeId } from './types.ts'
+import type { ArticleItem, PracticeMode } from './types.ts'
 import {
   DEFAULT_TIGER_MASTERY_RULES,
   getTigerCharStatus,
@@ -8,10 +8,9 @@ import {
   selectAdaptiveTigerPool,
 } from './tiger-mastery.ts'
 import { splitTigerCodeHint } from './tiger.ts'
-import { pinyinToZiranma } from './ziranma.ts'
 
-export interface SchemeMeta {
-  id: SchemeId
+export interface ModeMeta {
+  id: PracticeMode
   label: string
   shortLabel: string
   badge: string
@@ -19,30 +18,22 @@ export interface SchemeMeta {
   description: string
 }
 
-export const SCHEME_META: Record<SchemeId, SchemeMeta> = {
-  quanpin: {
-    id: 'quanpin',
-    label: '全拼',
-    shortLabel: '全拼',
+export const MODE_META: Record<PracticeMode, ModeMeta> = {
+  pinyin: {
+    id: 'pinyin',
+    label: '拼音',
+    shortLabel: '拼音',
     badge: '文章跟打',
     maxCodeLength: 6,
-    description: '基于词组与整句上下文，使用文章练习速度与流畅度。',
+    description: '专注词组与整句文章连贯跟打，提供拼音注音提示。',
   },
-  ziranma: {
-    id: 'ziranma',
-    label: '双拼 · 自然码',
-    shortLabel: '自然码',
-    badge: '文章跟打',
-    maxCodeLength: 2,
-    description: '基于词组与整句上下文，严格还原 Rime 自然码提示。',
-  },
-  tiger: {
-    id: 'tiger',
-    label: '虎码单字',
-    shortLabel: '虎码',
+  shape: {
+    id: 'shape',
+    label: '形码 · 虎码',
+    shortLabel: '形码',
     badge: '最简码',
     maxCodeLength: 4,
-    description: '支持乱序单字与文章跟打，以 Rime 虎码实际最简码为准。',
+    description: '支持乱序单字阶梯/专项与文章跟打，以 Rime 虎码实际最简码为准。',
   },
 }
 
@@ -201,60 +192,54 @@ export function getNextTigerChunkPresetId(presetId: string): { id: string, label
   return TIGER_CHUNK_PROGRESSION[idx + 1] ?? null
 }
 
-export function getCandidateSelectorLabel(scheme: SchemeId, rank: number): string {
+export function getCandidateSelectorLabel(mode: PracticeMode, rank: number): string {
   if (rank === 0)
     return '␣'
-  if (scheme === 'tiger' && rank === 1)
+  if (mode === 'shape' && rank === 1)
     return ';'
-  if (scheme === 'tiger' && rank === 2)
+  if (mode === 'shape' && rank === 2)
     return '\''
   return String(rank + 1)
 }
 
-export function getCandidateSelectorKey(scheme: SchemeId, rank: number): string {
+export function getCandidateSelectorKey(mode: PracticeMode, rank: number): string {
   if (rank === 0)
     return ' '
-  if (scheme === 'tiger' && rank === 1)
+  if (mode === 'shape' && rank === 1)
     return ';'
-  if (scheme === 'tiger' && rank === 2)
+  if (mode === 'shape' && rank === 2)
     return '\''
   return String(rank + 1)
 }
 
 export function lookupCandidates(
-  scheme: SchemeId,
+  mode: PracticeMode,
   code: string,
   index: DictionaryIndex,
   limit = 9,
 ): string[] {
   if (!code)
     return []
-  if (scheme === 'tiger') {
+  if (mode === 'shape') {
     const exact = index.charsByTigerCode.get(code)
     if (exact && exact.length > 0)
       return exact.slice(0, limit)
-    if (code === ';') {
-      return index.tigerFastSymbols.slice(0, limit).map(item => item.symbol)
-    }
     return []
   }
-  if (scheme === 'ziranma') {
-    return (index.charsByZiranma.get(code) ?? []).slice(0, limit)
-  }
-  return (index.charsByQuanpin.get(code) ?? []).slice(0, limit)
+  return (index.charsByPinyin.get(code) ?? []).slice(0, limit)
 }
 
 export function getTargetCharHint(
-  scheme: SchemeId,
+  mode: PracticeMode,
   char: string,
   index: DictionaryIndex,
 ): TargetCharHint | null {
-  if (scheme === 'tiger') {
+  if (mode === 'shape') {
     const record = index.tigerByChar.get(char)
     if (!record || record.codes.length === 0)
       return null
     const primaryCode = record.codes[0]!
-    const candidates = lookupCandidates('tiger', primaryCode, index, 9)
+    const candidates = lookupCandidates('shape', primaryCode, index, 9)
     const candidateRank = candidates.indexOf(char)
     const { omittedSuffix } = splitTigerCodeHint(primaryCode, record.fullCode)
     return {
@@ -263,7 +248,7 @@ export function getTargetCharHint(
       acceptedCodes: [...record.codes],
       candidateRank,
       selectorHint: candidateRank > 0
-        ? getCandidateSelectorKey('tiger', candidateRank)
+        ? getCandidateSelectorKey('shape', candidateRank)
         : null,
       tigerRoots: record.roots,
       tigerOmittedSuffix: omittedSuffix,
@@ -274,50 +259,23 @@ export function getTargetCharHint(
   if (!record || record.pinyins.length === 0)
     return null
 
-  if (scheme === 'quanpin') {
-    const primaryCode = record.pinyins[0]!
-    const candidates = lookupCandidates('quanpin', primaryCode, index, 9)
-    const candidateRank = candidates.indexOf(char)
-    return {
-      char,
-      primaryCode,
-      acceptedCodes: [...record.pinyins],
-      candidateRank,
-      selectorHint: candidateRank > 0
-        ? getCandidateSelectorKey('quanpin', candidateRank)
-        : null,
-      pinyinDisplay: record.pinyins.join(' / '),
-    }
-  }
-
-  // ziranma
-  const acceptedCodes: string[] = []
-  let primaryCode = ''
-  for (const py of record.pinyins) {
-    const zrm = pinyinToZiranma(py)
-    if (!primaryCode)
-      primaryCode = zrm.primary
-    for (const code of zrm.accepted) {
-      if (!acceptedCodes.includes(code))
-        acceptedCodes.push(code)
-    }
-  }
-  const candidates = lookupCandidates('ziranma', primaryCode, index, 9)
+  const primaryCode = record.pinyins[0]!
+  const candidates = lookupCandidates('pinyin', primaryCode, index, 9)
   const candidateRank = candidates.indexOf(char)
   return {
     char,
     primaryCode,
-    acceptedCodes,
+    acceptedCodes: [...record.pinyins],
     candidateRank,
     selectorHint: candidateRank > 0
-      ? getCandidateSelectorKey('ziranma', candidateRank)
+      ? getCandidateSelectorKey('pinyin', candidateRank)
       : null,
     pinyinDisplay: record.pinyins.join(' / '),
   }
 }
 
 export function getNextExpectedKey(
-  scheme: SchemeId,
+  mode: PracticeMode,
   hint: TargetCharHint | null,
   buffer: string,
   index: DictionaryIndex,
@@ -326,10 +284,10 @@ export function getNextExpectedKey(
     return null
 
   if (buffer.length > 0 && hint.acceptedCodes.includes(buffer)) {
-    const candidates = lookupCandidates(scheme, buffer, index, 9)
+    const candidates = lookupCandidates(mode, buffer, index, 9)
     const rank = candidates.indexOf(hint.char)
     if (rank >= 0) {
-      return getCandidateSelectorKey(scheme, rank)
+      return getCandidateSelectorKey(mode, rank)
     }
   }
 
@@ -578,20 +536,23 @@ export interface PresetOption {
 }
 
 /**
- * 全拼与自然码双拼依赖词组/整句上下文，仅提供文章跟打；
- * 虎码单字支持乱序单字阶梯/专项与文章跟打。
+ * 拼音模式依赖词组/整句上下文，仅提供文章跟打；
+ * 形码模式支持乱序单字阶梯/专项与文章跟打。
  */
-export function getPresetOptions(scheme: SchemeId, articles: ArticleItem[]): PresetOption[] {
+export function getPresetOptions(
+  mode: PracticeMode,
+  articles: ReadonlyArray<Pick<ArticleItem, 'id' | 'title'>>,
+): PresetOption[] {
   const articleOptions: PresetOption[] = articles.map(article => ({
     id: `article:${article.id}`,
     label: `文章 · ${article.title}`,
     isArticle: true,
-    group: scheme === 'tiger'
+    group: mode === 'shape'
       ? '文章跟打'
       : undefined,
   }))
 
-  if (scheme !== 'tiger') {
+  if (mode !== 'shape') {
     return articleOptions
   }
 
@@ -680,10 +641,10 @@ export function getPresetOptions(scheme: SchemeId, articles: ArticleItem[]): Pre
 }
 
 export function getSpecialDrillCatalog(
-  scheme: SchemeId,
+  mode: PracticeMode,
   index: DictionaryIndex,
 ): SpecialDrillCard[] {
-  if (scheme !== 'tiger') {
+  if (mode !== 'shape') {
     return []
   }
 
@@ -796,15 +757,15 @@ export interface BuiltDrill {
 }
 
 export function buildDrillText(
-  scheme: SchemeId,
+  mode: PracticeMode,
   presetId: string,
   count: number,
   index: DictionaryIndex,
-  articles: ArticleItem[],
+  articles: ReadonlyArray<Pick<ArticleItem, 'id' | 'title'> & { content?: string }>,
   options?: BuildDrillOptions,
 ): BuiltDrill {
-  // 全拼与自然码双拼强制走文章跟打
-  if (scheme !== 'tiger' || presetId.startsWith('article:')) {
+  // 拼音模式强制走文章跟打
+  if (mode !== 'shape' || presetId.startsWith('article:')) {
     const id = presetId.startsWith('article:')
       ? presetId.slice('article:'.length)
       : ''
@@ -814,7 +775,7 @@ export function buildDrillText(
     if (found) {
       return {
         title: found.title,
-        text: found.content,
+        text: found.content ?? '',
         isArticle: true,
       }
     }
