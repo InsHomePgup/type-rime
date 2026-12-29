@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   mode: 'shape',
   hintMode: 'hesitate',
   hesitateMs: 1200,
-  fontFamily: 'misans',
+  fontFamily: 'wenkai',
   fontSize: 'lg',
   skipPunctuation: true,
   keySound: false,
@@ -80,7 +80,7 @@ export const useSettingsStore = defineStore('settings', () => {
   if (state.value.charCount === 60)
     state.value.charCount = 50
   if (!isFontFamilyOption(state.value.fontFamily))
-    state.value.fontFamily = 'misans'
+    state.value.fontFamily = 'wenkai'
 
   const activePresetId = computed<string>({
     get: () => state.value.mode === 'shape'

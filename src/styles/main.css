@@ -1,7 +1,5 @@
 :root {
-  --app-font-sans:
-    'MiSans VF', 'MiSans', 'MiSans Normal', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui,
-    -apple-system, sans-serif;
+  --app-font-sans: 'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
   --app-font-mono: 'Maple Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-sans: var(--app-font-sans);
   --font-mono: var(--app-font-mono);
@@ -46,16 +44,16 @@
   --sidebar-ring: #2d5a7b;
 }
 
-html[data-font-family='misans'] {
-  --app-font-sans:
-    'MiSans VF', 'MiSans', 'MiSans Normal', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui,
-    -apple-system, sans-serif;
+html[data-font-family='wenkai'] {
+  --app-font-sans: 'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
   --font-sans: var(--app-font-sans);
   --default-font-family: var(--app-font-sans);
 }
 
-html[data-font-family='wenkai'] {
-  --app-font-sans: 'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
+html[data-font-family='misans'] {
+  --app-font-sans:
+    'MiSans VF', 'MiSans', 'MiSans Normal', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui,
+    -apple-system, sans-serif;
   --font-sans: var(--app-font-sans);
   --default-font-family: var(--app-font-sans);
 }

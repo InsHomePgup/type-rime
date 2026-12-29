@@ -14,7 +14,7 @@
 基于升级后的 [`InsHomePgup/vue3-shadcn-stater`](https://github.com/InsHomePgup/vue3-shadcn-stater)：
 
 - **框架与构建**：Vue 3.5 + Vite 8.4（Rolldown）+ TypeScript 6 + pnpm 12
-- **UI 与样式**：shadcn-vue（`reka-ui` + `@lucide/vue`）+ UnoCSS（`presetWind4`）+ **MiSans**（`misans` WOFF2 可变字体），极简浅/深色双主题（`#007AFF` 强调色）
+- **UI 与样式**：shadcn-vue（`reka-ui` + `@lucide/vue`）+ UnoCSS（`presetWind4`）+ **霞鹜文楷**（`lxgw-wenkai-screen-webfont` 默认，支持切换 MiSans / 思源宋体 / 系统默认），极简浅/深色双主题（`#007AFF` 强调色）
 - **antfu 生态**：`@antfu/eslint-config` v10、`vue-router` v5 文件路由、`unplugin-auto-import`、`unplugin-vue-components`、`@vueuse/core` v15、Pinia v4、Vitest v5
 - **本地持久化**：IndexedDB（`dexie`），支持 JSON 导入/导出备份
 
@@ -49,14 +49,15 @@ RIME_DIR=/path/to/rime pnpm sync:rime
 
 ## 常用命令
 
-| 命令                 | 说明                                      |
-| -------------------- | ----------------------------------------- |
-| `pnpm dev`           | 启动 Vite 开发服务器                      |
-| `pnpm sync:rime`     | 从 Rime 配置编译静态词库到 `public/data/` |
-| `pnpm test -- --run` | 运行 Vitest 单元测试                      |
-| `pnpm typecheck`     | 运行 `vue-tsc` 类型检查                   |
-| `pnpm lint`          | 运行 ESLint（antfu 规则）                 |
-| `pnpm build`         | 类型检查并构建生产包到 `dist/`            |
+| 命令                 | 说明                                                                     |
+| -------------------- | ------------------------------------------------------------------------ |
+| `pnpm dev`           | 启动 Vite 开发服务器                                                     |
+| `pnpm sync:rime`     | 从 Rime 配置编译静态词库到 `public/data/`                                |
+| `pnpm test -- --run` | 运行 Vitest 单元测试                                                     |
+| `pnpm typecheck`     | 运行 `vue-tsc` 类型检查                                                  |
+| `pnpm lint`          | 运行 ESLint（antfu 规则）                                                |
+| `pnpm build`         | 类型检查并构建生产包到 `dist/`                                           |
+| `pnpm release`       | 使用 `release-it` 升版、生成 `CHANGELOG.md`、打标签并发布 GitHub Release |
 
 ## Cloudflare Pages 手动部署
 
