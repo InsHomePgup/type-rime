@@ -27,7 +27,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   hesitateMs: 1200,
   fontFamily: 'wenkai',
   fontSize: 'lg',
-  skipPunctuation: true,
+  skipPunctuation: false,
   keySound: false,
   zenMode: false,
   charCount: 50,
