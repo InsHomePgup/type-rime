@@ -2,6 +2,7 @@
 import { BookOpen, Grid2x2, Keyboard, Layers, SlidersHorizontal } from '@lucide/vue'
 
 const route = useRoute()
+const appVersion = __APP_VERSION__
 
 const links = [
   {
@@ -51,6 +52,7 @@ function isActive(to: string): boolean {
               <Keyboard class="size-3.5 md:size-4" />
             </span>
             <span class="text-[15px] md:text-base">TypeRime</span>
+            <span class="text-[11px] text-muted-foreground font-mono font-normal hidden sm:inline">v{{ appVersion }}</span>
           </RouterLink>
           <span class="text-xs text-muted-foreground truncate md:hidden">· {{ currentTitle }}</span>
         </div>
@@ -88,7 +90,7 @@ function isActive(to: string): boolean {
     <!-- Desktop Footer -->
     <footer class="border-t border-border/60 hidden md:block">
       <div class="text-xs text-muted-foreground mx-auto px-6 py-4 flex flex-wrap gap-2 max-w-5xl items-center justify-between">
-        <span>TypeRime</span>
+        <span class="font-mono">TypeRime v{{ appVersion }}</span>
         <span>拼音 · 形码</span>
       </div>
     </footer>

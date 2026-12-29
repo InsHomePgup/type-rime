@@ -15,6 +15,7 @@ import { playKeyClick } from '@/lib/sound'
 import { useTigerMasteryStore } from '@/stores/tiger-mastery'
 
 const settings = useSettingsStore()
+const appVersion = __APP_VERSION__
 const tigerMastery = useTigerMasteryStore()
 const { store: colorMode, state: resolvedColorMode, visualTheme, setVisualTheme } = useTheme()
 
@@ -356,10 +357,13 @@ function testSound(): void {
       </CardContent>
     </Card>
 
-    <div>
+    <div class="flex flex-wrap gap-3 items-center justify-between">
       <Button variant="outline" size="sm" @click="settings.reset()">
         恢复默认设置
       </Button>
+      <span class="text-xs text-muted-foreground font-mono">
+        TypeRime v{{ appVersion }}
+      </span>
     </div>
   </div>
 </template>
