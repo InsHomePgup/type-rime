@@ -21,7 +21,8 @@
           const rawSettings = localStorage.getItem('type-rime:settings:v2')
           const parsed = rawSettings ? JSON.parse(rawSettings) : null
           const ff = parsed && parsed.fontFamily
-          const font = ff === 'misans' || ff === 'serif' || ff === 'system' ? ff : 'wenkai'
+          const font =
+            ff === 'misans' || ff === 'sarasa' || ff === 'xihei' || ff === 'round' || ff === 'system' ? ff : 'wenkai'
           document.documentElement.dataset.fontFamily = font
         } catch {
           document.documentElement.dataset.themeStyle = 'ink'

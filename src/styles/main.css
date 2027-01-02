@@ -110,8 +110,21 @@ html[data-font-family='misans'] {
   --default-font-family: var(--app-font-sans);
 }
 
-html[data-font-family='serif'] {
-  --app-font-sans: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+html[data-font-family='sarasa'] {
+  --app-font-sans: 'Sarasa Mono SC', 'Sarasa Gothic SC', 'Maple Mono', 'PingFang SC', 'Microsoft YaHei', monospace;
+  --font-sans: var(--app-font-sans);
+  --default-font-family: var(--app-font-sans);
+}
+
+html[data-font-family='xihei'] {
+  --app-font-sans:
+    'LXGW Neo XiHei', 'LXGW Neo XiHei Screen', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-sans: var(--app-font-sans);
+  --default-font-family: var(--app-font-sans);
+}
+
+html[data-font-family='round'] {
+  --app-font-sans: '寒蝉全圆体', 'ChillRoundF', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --font-sans: var(--app-font-sans);
   --default-font-family: var(--app-font-sans);
 }

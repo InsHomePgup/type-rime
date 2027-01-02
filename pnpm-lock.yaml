@@ -166,9 +166,9 @@ importers:
 
   .:
     dependencies:
-      '@fontsource/noto-serif-sc':
-        specifier: ^6.0.0
-        version: 6.0.0
+      '@chinese-fonts/hcqyt':
+        specifier: ^2.0.0
+        version: 2.0.0
       '@lucide/vue':
         specifier: ^1.96.0
         version: 1.96.0(vue@3.5.48(typescript@6.0.3))
@@ -181,6 +181,9 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      cn-fontsource-lxgw-neo-xi-hei-regular:
+        specifier: ^1.0.1
+        version: 1.0.1
       dexie:
         specifier: ^4.0.11
         version: 4.4.7
@@ -196,6 +199,9 @@ importers:
       reka-ui:
         specifier: ^2.12.0
         version: 2.12.0(vue@3.5.48(typescript@6.0.3))
+      rune-ui-font:
+        specifier: ^0.2.1
+        version: 0.2.1
       tailwind-merge:
         specifier: ^3.7.3
         version: 3.7.3
@@ -421,6 +427,9 @@ packages:
 
   '@cacheable/utils@2.5.2':
     resolution: {integrity: sha512-tg+/fHidqcD3cDa1n3CzrGjCVL9UzxP4UORvMgNtR1qSa3k95v8qkD3JfigHJwkoyec3ewI4pDlSIvWbs709pQ==}
+
+  '@chinese-fonts/hcqyt@2.0.0':
+    resolution: {integrity: sha512-U3bvACjT0Pw5Ak5/YkUzTiCJzjeypc08mTPm1c4BddHKqdVVynD4HIDVrWDmQidpkfho/jg4u0yF5+OevmDDyg==}
 
   '@clack/core@1.6.0':
     resolution: {integrity: sha512-4GZynIB2IIe431odxesswvWTCP6orvqd6e2b07b3VFWBQRqUqIHc/EPIZwFoKS692QBp+ooPuXKaJV8g4kXuYA==}
@@ -724,9 +733,6 @@ packages:
     resolution: {integrity: sha512-M/rz+q5wlYp4F/lb7fb6Z+BdHu8A7NDOU6EBX+JZx62VlvQkYs2l3kCM/AyyNd1pu8BEwWMgTfwC6K78FmTJGw==}
     peerDependencies:
       vue: '>=3.3.0'
-
-  '@fontsource/noto-serif-sc@6.0.0':
-    resolution: {integrity: sha512-LnJ1p2n2L/aalMnI1Ji7oh8tfA5jPgM18FGMsr0L3ipd+bRjpz78PJ7+/LCc3DdD6b6kwPRUUlt1j/aLBVZ5jQ==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -1990,6 +1996,9 @@ packages:
   clsx@2.1.1:
     resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
     engines: {node: '>=6'}
+
+  cn-fontsource-lxgw-neo-xi-hei-regular@1.0.1:
+    resolution: {integrity: sha512-XsLW+HU9ms7reUfGnNRGN/nkriupBBTjdnEafThBL+0DUsBetKoUYf6M8L6jz8yGNag7ePiOeByRBQAPqPkxAw==}
 
   colorette@2.0.20:
     resolution: {integrity: sha512-IfEDxwoWIjkeXL1eXcDiow4UbKjhLdq6/EuSVR9GMN7KVH3r9gQ83e73hsz1Nd1T3ijd5xv1wcWRYO+D6kCI2w==}
@@ -3473,6 +3482,9 @@ packages:
     resolution: {integrity: sha512-DPe5pVFaAsinSaV6QjQ6gdiedWDcRCbUuiQfQa2wmWV7+xC9bGulGI8+TdRmoFkAPaBXk8CrAbnlY2ISniJ47Q==}
     engines: {node: '>=18'}
 
+  rune-ui-font@0.2.1:
+    resolution: {integrity: sha512-9zxkaIZKvQ2s5+iUM/imhT4VPAu8AyV37F9ftv1TDL05Y/tOjdFxDsGV4kT836LWYrrxZ3uOO+oVs7817F+0qA==}
+
   safe-buffer@5.2.1:
     resolution: {integrity: sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ==}
 
@@ -4178,6 +4190,8 @@ snapshots:
       hashery: 3.0.6
       keyv: 5.6.0
 
+  '@chinese-fonts/hcqyt@2.0.0': {}
+
   '@clack/core@1.6.0':
     dependencies:
       fast-string-width: 3.0.2
@@ -4419,8 +4433,6 @@ snapshots:
       '@floating-ui/dom': 1.8.1
       '@floating-ui/utils': 0.2.13
       vue: 3.5.48(typescript@6.0.3)
-
-  '@fontsource/noto-serif-sc@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -5635,6 +5647,8 @@ snapshots:
   cli-width@4.1.0: {}
 
   clsx@2.1.1: {}
+
+  cn-fontsource-lxgw-neo-xi-hei-regular@1.0.1: {}
 
   colorette@2.0.20: {}
 
@@ -7416,6 +7430,8 @@ snapshots:
   rou3@1.0.0: {}
 
   run-applescript@7.1.0: {}
+
+  rune-ui-font@0.2.1: {}
 
   safe-buffer@5.2.1: {}
 

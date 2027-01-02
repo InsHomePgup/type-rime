@@ -24,16 +24,18 @@
     "prepare": "simple-git-hooks"
   },
   "dependencies": {
-    "@fontsource/noto-serif-sc": "^6.0.0",
+    "@chinese-fonts/hcqyt": "^2.0.0",
     "@lucide/vue": "^1.96.0",
     "@vueuse/core": "^15.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cn-fontsource-lxgw-neo-xi-hei-regular": "^1.0.1",
     "dexie": "^4.0.11",
     "lxgw-wenkai-screen-webfont": "^1.7.0",
     "misans": "^5.0.0",
     "pinia": "^4.1.1",
     "reka-ui": "^2.12.0",
+    "rune-ui-font": "^0.2.1",
     "tailwind-merge": "^3.7.3",
     "vue": "^3.5.48",
     "vue-router": "^5.7.6"
