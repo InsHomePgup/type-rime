@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/InsHomePgup/type-rime/compare/v0.5.0...v0.6.0) (2027-01-02)
+
+### Features
+
+* add categorized preset picker dialog, smooth 1500-6500 frequency tiers, and high-frequency-first adaptive ordering ([a25f126](https://github.com/InsHomePgup/type-rime/commit/a25f126d66ca5b410750bb3d78a416f782880d1f))
+* display package version in header, footer, and settings ([73f98a3](https://github.com/InsHomePgup/type-rime/commit/73f98a329d11fce5f4a16a924823a6705cb24d4d))
+* rebrand to TypeStudio, add Ziranma 3-step module, radical fonts, unified shortcuts, and browser/Playwright verification ([935c549](https://github.com/InsHomePgup/type-rime/commit/935c5499f3386934e8a0a09f5402eee00d6c1777))
+* replace Source Han fonts with Sarasa Mono SC, LXGW Neo XiHei, and ChillRoundF ([221ed35](https://github.com/InsHomePgup/type-rime/commit/221ed35f7e3e4ed8b5f0807917f0de9922139435))
+
+### Bug Fixes
+
+* silently track weak chars during typing and attribute multi-char errors to current target only ([4e016e2](https://github.com/InsHomePgup/type-rime/commit/4e016e2bd7ed63ade5f1a4b3639799af6ea5c582))
+
 ## [0.5.0](https://github.com/InsHomePgup/type-rime/compare/v0.4.0...v0.5.0) (2026-12-29)
 
 ### Features
