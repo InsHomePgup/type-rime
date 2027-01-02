@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_ARTICLE_ID,
   getNextUnfinishedSegmentIndex,
   normalizeArticleForTyping,
   splitArticleIntoSegments,
@@ -64,6 +65,8 @@ describe('built-in classics corpus quality', () => {
     expect(articles.length).toBeGreaterThanOrEqual(85)
 
     const ids = new Set(articles.map(item => item.id))
+    expect(ids.has(DEFAULT_ARTICLE_ID)).toBe(true)
+    expect(articles.find(item => item.id === DEFAULT_ARTICLE_ID)?.title).toBe('陋室铭')
     for (const legacyId of [
       'freq-01',
       'freq-02',

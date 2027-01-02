@@ -8,6 +8,8 @@ export default antfu({
   ignores: [
     'CHANGELOG.md',
     'public/data/**',
+    'playwright-report/**',
+    'test-results/**',
     'src/typed-router.d.ts',
     'src/auto-imports.d.ts',
     'src/components.d.ts',

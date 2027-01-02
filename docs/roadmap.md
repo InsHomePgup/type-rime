@@ -1,4 +1,4 @@
-# TypeRime 分阶段开发路线图
+# TypeStudio 分阶段开发路线图
 
 本项目采用分阶段迭代方式推进，每个阶段结束均需通过 `pnpm test -- --run`、`pnpm typecheck`、`pnpm lint`、`pnpm build` 验证。
 
@@ -75,7 +75,7 @@
 
 - [ ] 全局 `Ctrl+K` / `Cmd+K` 拼音/形码对照查码浮窗（查字同屏对比拼音/虎码最简码/拆解/重码；查码反查候选，支持按需懒加载 `tiger-full.json`）
 - [ ] 老手练文加强（定时/赛文挑战模式、个人最佳配速参考线、文章内卡顿与回改热点回看、中英混打与实用语料扩展）
-- [ ] 优化字根显示字体（支持 `TumanPUA` WebFont 子集加载，消除 `hu_cf.txt` 353 个 PUA 字根豆腐块，并提供无字体降级映射）
+- [x] 优化字根显示字体（接入 `TumanPUA` WebFont 与遍黑体 `Plangothic` 子集回落，消除 `hu_cf.txt` 全部 353 个 PUA 字根与 Ext-B–G 偏旁豆腐块）
 - [ ] 接入 `MapleMonoMiSans` 或优质等宽中英字体方案
 - [ ] PWA 离线支持与移动端查看适配
 - [ ] 端到端检查 Cloudflare Pages 部署与加载性能

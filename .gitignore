@@ -36,3 +36,5 @@ src/components.d.ts
 coverage
 
 .wrangler/
+playwright-report/
+test-results/

@@ -429,6 +429,14 @@ onUnmounted(() => {
             </button>
           </div>
 
+          <RouterLink
+            v-if="settings.state.mode === 'ziranma'"
+            to="/shuangpin"
+            class="text-xs text-primary px-2.5 py-1 border border-primary/30 rounded-full bg-primary/[0.06] transition-colors hover:bg-primary/12"
+          >
+            查看双拼规则 / 码表 →
+          </RouterLink>
+
           <div class="p-0.5 border border-border/80 rounded-full bg-muted/60 flex flex-wrap gap-0.5 items-center">
             <button
               v-for="opt in [

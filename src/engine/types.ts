@@ -1,6 +1,23 @@
-export type PracticeMode = 'pinyin' | 'shape'
+export type PracticeMode = 'pinyin' | 'ziranma' | 'shape'
 
-export const PRACTICE_MODES = ['pinyin', 'shape'] as const
+export const PRACTICE_MODES = ['pinyin', 'ziranma', 'shape'] as const
+
+export interface ZiranmaResult {
+  primary: string
+  accepted: string[]
+  initialKey: string
+  finalKey: string
+}
+
+export interface ZiranmaKeyInfo {
+  key: string
+  row: 0 | 1 | 2
+  hand: 'left' | 'right'
+  initial?: string
+  isSpecialInitial?: boolean
+  finals: readonly string[]
+  mnemonic: string
+}
 
 /**
  * 拼音单字紧凑元组（public/data/pinyin-core.json）

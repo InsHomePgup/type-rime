@@ -26,7 +26,6 @@ export interface TigerRadicalPrefs {
   skipMastered: boolean
   roundSize: number
   activeGroupId: string
-  showKeyboard: boolean
 }
 
 export const DEFAULT_RADICAL_PREFS: TigerRadicalPrefs = {
@@ -36,7 +35,6 @@ export const DEFAULT_RADICAL_PREFS: TigerRadicalPrefs = {
   skipMastered: true,
   roundSize: 25,
   activeGroupId: 'rad-1',
-  showKeyboard: true,
 }
 
 export const useTigerRadicalsStore = defineStore('tiger-radicals', () => {

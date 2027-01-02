@@ -1,5 +1,5 @@
 {
-  "name": "type-rime",
+  "name": "type-studio",
   "type": "module",
   "version": "0.5.0",
   "private": true,
@@ -15,6 +15,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "vitest",
+    "test:e2e": "playwright test",
+    "verify:browser": "node scripts/verify-browser.ts",
     "sync:rime": "node scripts/sync-rime.ts",
     "fetch:classics": "node scripts/fetch-classics.ts",
     "deploy:cf": "pnpm build && CI=true npx --yes wrangler@latest pages deploy dist --project-name=type-rime --branch=main",
@@ -38,6 +40,7 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
+    "@playwright/test": "^1.66.1",
     "@release-it/conventional-changelog": "^12.0.2",
     "@types/node": "^26.6.12",
     "@unocss/eslint-plugin": "^66.15.0",

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-TypeRime — 纯前端静态码表驱动的现代中文打字练字台（拼音 · 形码/虎码最简码），部署于 Cloudflare Pages。
+TypeStudio — 纯前端静态码表驱动的现代中文打字练字台（目前仅支持：全拼 · 自然码双拼 · 虎码），部署于 Cloudflare Pages。
 
 ## 技术栈与约束
 
@@ -20,12 +20,22 @@ TypeRime — 纯前端静态码表驱动的现代中文打字练字台（拼音 
 ## 验证命令
 
 ```bash
-pnpm sync:rime      # 从本地 Rime 配置生成 public/data/*
-pnpm test -- --run  # 运行 Vitest 单元测试
-pnpm typecheck      # 运行 vue-tsc -b --noEmit
-pnpm lint           # 运行 ESLint
-pnpm build          # 类型检查并构建 dist/
+pnpm sync:rime              # 从本地 Rime 配置生成 public/data/*
+corepack pnpm exec vitest run  # 运行 Vitest 单元测试
+pnpm typecheck              # 运行 vue-tsc -b --noEmit
+pnpm lint                   # 运行 ESLint
+pnpm verify:browser         # 无头 Chrome 逐页校验 6 个路由的 Console 与 DOM（免 sudo）
+pnpm test:e2e               # 运行 Playwright E2E（Linux/WSL 需先装系统共享库）
+pnpm build                  # 类型检查并构建 dist/
 ```
+
+## 改动后自测流程
+
+每次完成代码改动后，按顺序执行：
+
+1. `corepack pnpm lint && corepack pnpm typecheck && corepack pnpm exec vitest run`
+2. `corepack pnpm verify:browser`（用真实无头 Chrome 逐页检查全部 6 个路由的 Console 与 DOM，第一时间抓出 Vite HMR 缓存异常与运行时报错）
+3. 若已安装 Playwright Linux 系统库，再跑 `corepack pnpm test:e2e`
 
 ## 文档
 

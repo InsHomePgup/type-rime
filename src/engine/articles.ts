@@ -5,6 +5,8 @@ export interface ArticleSegment {
   charCount: number
 }
 
+export const DEFAULT_ARTICLE_ID = 'prose-classic-loushi'
+export const DEFAULT_ARTICLE_PRESET_ID = `article:${DEFAULT_ARTICLE_ID}`
 export const DEFAULT_ARTICLE_SEGMENT_TARGET = 220
 export const MAX_ARTICLE_SEGMENT_LENGTH = 300
 

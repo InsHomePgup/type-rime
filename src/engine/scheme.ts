@@ -1,6 +1,7 @@
 import type { DictionaryIndex } from './dictionary.ts'
 import type { TigerMasteryMap, TigerMasteryRules } from './tiger-mastery.ts'
 import type { ArticleItem, PracticeMode } from './types.ts'
+import { DEFAULT_ARTICLE_ID } from './articles.ts'
 import {
   DEFAULT_TIGER_MASTERY_RULES,
   getTigerCharStatus,
@@ -8,6 +9,9 @@ import {
   selectAdaptiveTigerPool,
 } from './tiger-mastery.ts'
 import { splitTigerCodeHint } from './tiger.ts'
+import { isZeroInitialPinyin, pinyinToZiranma, splitPinyinParts } from './ziranma.ts'
+
+export const SUPPORTED_SCHEMES_NOTICE = '目前仅支持：全拼 · 自然码双拼 · 虎码'
 
 export interface ModeMeta {
   id: PracticeMode
@@ -21,19 +25,27 @@ export interface ModeMeta {
 export const MODE_META: Record<PracticeMode, ModeMeta> = {
   pinyin: {
     id: 'pinyin',
-    label: '拼音',
-    shortLabel: '拼音',
+    label: '全拼',
+    shortLabel: '全拼',
     badge: '文章跟打',
     maxCodeLength: 6,
-    description: '专注词组与整句文章连贯跟打，提供拼音注音提示。',
+    description: '专注词组与整句文章连贯跟打，提供完整拼音注音提示。',
+  },
+  ziranma: {
+    id: 'ziranma',
+    label: '自然码双拼',
+    shortLabel: '自然码',
+    badge: '两键速打',
+    maxCodeLength: 2,
+    description: '1. 看懂双拼规则 → 2. 记码表专项训练 → 3. 文章逐字注码跟打。',
   },
   shape: {
     id: 'shape',
-    label: '形码 · 虎码',
-    shortLabel: '形码',
+    label: '虎码',
+    shortLabel: '虎码',
     badge: '最简码',
     maxCodeLength: 4,
-    description: '支持乱序单字阶梯/专项与文章跟打，以 Rime 虎码实际最简码为准。',
+    description: '支持字根练习、乱序单字阶梯/专项与文章跟打，以 Rime 虎码实际最简码为准。',
   },
 }
 
@@ -44,6 +56,12 @@ export interface TargetCharHint {
   candidateRank: number
   selectorHint: string | null
   pinyinDisplay?: string
+  ziranmaPinyin?: string
+  ziranmaInitialKey?: string
+  ziranmaFinalKey?: string
+  ziranmaInitialLabel?: string
+  ziranmaFinalLabel?: string
+  ziranmaIsZeroInitial?: boolean
   tigerRoots?: string
   tigerOmittedSuffix?: string
 }
@@ -261,6 +279,37 @@ export function getTargetCharHint(
   const record = index.pinyinByChar.get(char)
   if (!record || record.pinyins.length === 0)
     return null
+
+  if (mode === 'ziranma') {
+    const primaryPy = record.pinyins[0]!
+    const zr = pinyinToZiranma(primaryPy)
+    const parts = splitPinyinParts(primaryPy)
+    const accepted: string[] = []
+    for (const py of record.pinyins) {
+      const converted = pinyinToZiranma(py)
+      for (const code of converted.accepted) {
+        if (!accepted.includes(code))
+          accepted.push(code)
+      }
+    }
+    const isZero = isZeroInitialPinyin(primaryPy)
+    return {
+      char,
+      primaryCode: zr.primary,
+      acceptedCodes: accepted,
+      candidateRank: -1,
+      selectorHint: null,
+      pinyinDisplay: record.pinyins.join(' / '),
+      ziranmaPinyin: primaryPy,
+      ziranmaInitialKey: zr.initialKey,
+      ziranmaFinalKey: zr.finalKey,
+      ziranmaInitialLabel: isZero
+        ? '零声母'
+        : parts.initial,
+      ziranmaFinalLabel: parts.final || primaryPy,
+      ziranmaIsZeroInitial: isZero,
+    }
+  }
 
   const primaryCode = record.pinyins[0]!
   const candidates = lookupCandidates('pinyin', primaryCode, index, 9)
@@ -794,7 +843,9 @@ export function buildDrillText(
       : ''
     const found = (id
       ? articles.find(item => item.id === id)
-      : undefined) ?? articles[0]
+      : undefined)
+    ?? articles.find(item => item.id === DEFAULT_ARTICLE_ID)
+    ?? articles[0]
     if (found) {
       return {
         title: found.title,

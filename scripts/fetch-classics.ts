@@ -1142,7 +1142,7 @@ async function fetchBatchWikitext(titles: readonly string[]): Promise<Map<string
 
   const res = await fetch(url, {
     headers: {
-      'User-Agent': 'TypeRimeCorpusBuilder/1.0 (https://type.inshomepgup.com)',
+      'User-Agent': 'TypeStudioCorpusBuilder/1.0 (https://type.inshomepgup.com)',
     },
   })
   if (!res.ok)

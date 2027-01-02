@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { BookOpen, Grid2x2, Keyboard, Layers, SlidersHorizontal } from '@lucide/vue'
+import { BookOpen, Grid2x2, Keyboard, KeyRound, Layers, SlidersHorizontal } from '@lucide/vue'
+import { SUPPORTED_SCHEMES_NOTICE } from '@/engine/scheme'
 
 const route = useRoute()
 const appVersion = __APP_VERSION__
@@ -8,26 +9,37 @@ const links = [
   {
     to: '/',
     label: '练习台',
+    mobileLabel: '练习',
     icon: Keyboard,
+  },
+  {
+    to: '/shuangpin',
+    label: '双拼',
+    mobileLabel: '双拼',
+    icon: KeyRound,
   },
   {
     to: '/radicals',
     label: '字根',
+    mobileLabel: '字根',
     icon: Grid2x2,
   },
   {
     to: '/drills',
-    label: '形码专项',
+    label: '虎码专项',
+    mobileLabel: '专项',
     icon: Layers,
   },
   {
     to: '/articles',
     label: '文章跟打',
+    mobileLabel: '文章',
     icon: BookOpen,
   },
   {
     to: '/settings',
     label: '设置',
+    mobileLabel: '设置',
     icon: SlidersHorizontal,
   },
 ] as const
@@ -48,10 +60,8 @@ function isActive(to: string): boolean {
       <div class="mx-auto px-3.5 flex gap-3 h-12 max-w-5xl items-center justify-between sm:px-6 md:h-15">
         <div class="flex gap-2.5 min-w-0 items-center">
           <RouterLink to="/" class="tracking-tight font-semibold flex shrink-0 gap-2 items-center">
-            <span class="keycap-press text-primary-foreground rounded-xl bg-primary flex size-7 shadow-sm items-center justify-center md:size-8">
-              <Keyboard class="size-3.5 md:size-4" />
-            </span>
-            <span class="text-[15px] md:text-base">TypeRime</span>
+            <BrandLogo class="shrink-0 size-8 transition-transform duration-100 md:size-9 active:translate-y-px" />
+            <span class="text-[15px] md:text-base">Type<span class="text-primary">Studio</span></span>
             <span class="text-[11px] text-muted-foreground font-mono font-normal hidden sm:inline">v{{ appVersion }}</span>
           </RouterLink>
           <span class="text-xs text-muted-foreground truncate md:hidden">· {{ currentTitle }}</span>
@@ -90,8 +100,8 @@ function isActive(to: string): boolean {
     <!-- Desktop Footer -->
     <footer class="border-t border-border/60 hidden md:block">
       <div class="text-xs text-muted-foreground mx-auto px-6 py-4 flex flex-wrap gap-2 max-w-5xl items-center justify-between">
-        <span class="font-mono">TypeRime v{{ appVersion }}</span>
-        <span>拼音 · 形码</span>
+        <span class="font-mono">TypeStudio v{{ appVersion }}</span>
+        <span>{{ SUPPORTED_SCHEMES_NOTICE }}</span>
       </div>
     </footer>
 
@@ -100,7 +110,7 @@ function isActive(to: string): boolean {
       aria-label="移动端主导航"
       class="safe-bottom border-t border-border/80 bg-background/92 inset-x-0 bottom-0 fixed z-30 backdrop-blur-xl md:hidden"
     >
-      <div class="grid grid-cols-5 h-14">
+      <div class="grid grid-cols-6 h-14">
         <RouterLink
           v-for="link in links"
           :key="link.to"
@@ -115,7 +125,7 @@ function isActive(to: string): boolean {
             class="rounded-full bg-primary h-0.5 w-6 top-0 absolute"
           />
           <component :is="link.icon" class="size-[18px]" />
-          <span class="text-[11px] leading-none">{{ link.label }}</span>
+          <span class="text-[11px] leading-none">{{ link.mobileLabel }}</span>
         </RouterLink>
       </div>
     </nav>

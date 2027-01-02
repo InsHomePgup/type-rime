@@ -12,7 +12,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  Keyboard,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -33,6 +32,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { usePracticeShortcuts } from '@/composables/usePracticeShortcuts'
 import { loadTigerRadicals } from '@/engine/dictionary'
 import {
   buildDisplayExamples,
@@ -41,10 +41,10 @@ import {
   getRadicalGroupPool,
   highlightRootSegments,
   QWERTY_KEYS,
-  QWERTY_ROWS,
   selectAdaptiveRadicalQueue,
   toDrillItems,
 } from '@/engine/tiger-radicals'
+import { SHORTCUTS } from '@/lib/shortcuts'
 import { playCommitSound, playErrorSound, playKeyClick } from '@/lib/sound'
 import { useTigerRadicalsStore } from '@/stores/tiger-radicals'
 
@@ -107,7 +107,6 @@ const focusedGlyph = ref<string | null>(null)
 const answerRevealed = ref(false)
 const examplesRevealedByTimer = ref(false)
 const errorFlash = ref(false)
-const wrongKeyFlash = ref<string | null>(null)
 const markedFlashId = ref<string | null>(null)
 const attempts = ref<RadicalAttemptResult[]>([])
 const lastRunDelta = ref<RadicalRunDelta | null>(null)
@@ -229,23 +228,6 @@ const showExamples = computed(() => {
   if (mode === 'hesitate')
     return examplesRevealedByTimer.value
   return false
-})
-
-const expectedNextKey = computed<string | null>(() => {
-  const item = currentItem.value
-  if (!item)
-    return null
-  if (radicalsStore.prefs.codeMode === 'main')
-    return item.mainKey
-  return typedFirstKey.value
-    ? item.subKey
-    : item.mainKey
-})
-
-const shouldHighlightKey = computed(() => {
-  if (!currentItem.value)
-    return false
-  return answerRevealed.value || (radicalsStore.prefs.hintMode === 'hesitate' && examplesRevealedByTimer.value)
 })
 
 const progressPercent = computed(() => {
@@ -394,7 +376,6 @@ function prepareCurrentItem(): void {
   typedFirstKey.value = null
   focusedGlyph.value = null
   answerRevealed.value = false
-  wrongKeyFlash.value = null
   currentHadError = false
   currentUsedHint = false
   itemStartedAt = performance.now()
@@ -500,18 +481,16 @@ function finishRound(): void {
   }
 }
 
-function triggerErrorFeedback(key: string): void {
+function triggerErrorFeedback(): void {
   currentHadError = true
   answerRevealed.value = true
   errorFlash.value = true
-  wrongKeyFlash.value = key
   if (settings.state.keySound)
     playErrorSound()
   if (errorFlashTimer !== null)
     clearTimeout(errorFlashTimer)
   errorFlashTimer = setTimeout(() => {
     errorFlash.value = false
-    wrongKeyFlash.value = null
   }, 280)
 }
 
@@ -554,7 +533,7 @@ function handleLetterInput(rawLetter: string): void {
     if (key === item.mainKey)
       advanceCurrentItem(now)
     else
-      triggerErrorFeedback(key)
+      triggerErrorFeedback()
     return
   }
 
@@ -565,7 +544,7 @@ function handleLetterInput(rawLetter: string): void {
         playKeyClick()
     }
     else {
-      triggerErrorFeedback(key)
+      triggerErrorFeedback()
     }
     return
   }
@@ -574,7 +553,7 @@ function handleLetterInput(rawLetter: string): void {
     advanceCurrentItem(now)
   }
   else {
-    triggerErrorFeedback(key)
+    triggerErrorFeedback()
   }
 }
 
@@ -607,65 +586,44 @@ function chunkStatsLabel(chunkStart: number, chunkEnd: number): string {
   return `${stats.mastered}/${stats.total}`
 }
 
-function extractPhysicalLetter(e: KeyboardEvent): string | null {
-  if (e.code && /^Key[A-Z]$/.test(e.code))
-    return e.code[3]!.toLowerCase()
-  if (e.key.length === 1 && /^[a-z]$/i.test(e.key))
-    return e.key.toLowerCase()
-  return null
-}
-
-function onGlobalKeydown(e: KeyboardEvent): void {
-  if (activeTab.value !== 'practice')
-    return
-  const target = e.target as HTMLElement | null
-  const tag = target?.tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable)
-    return
-
-  if (e.key === 'F4') {
-    e.preventDefault()
-    restartRound()
-    return
-  }
-  if (e.key === 'F5') {
-    e.preventDefault()
-    loadNewRound()
-    return
-  }
-  if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+usePracticeShortcuts({
+  enabled: () => activeTab.value === 'practice',
+  onRestart: () => restartRound(),
+  onNextGroup: () => loadNewRound(),
+  onNextStep: () => {
     if (allMasteredSkipped.value) {
-      e.preventDefault()
       if (nextChunk.value)
         goToNextChunk()
       else if (activeGroupInfo.value.items.length > 0)
         reviewFullGroupOnce()
-      return
+      return true
     }
     if (isFinished.value) {
-      e.preventDefault()
       loadNewRound()
-      return
+      return true
     }
-  }
-
-  if (e.ctrlKey || e.metaKey || e.altKey)
-    return
-
-  if (e.key === 'Backspace' || e.key === 'Escape') {
-    if (typedFirstKey.value !== null) {
-      e.preventDefault()
-      handleClearSlot()
-    }
-    return
-  }
-
-  const letter = extractPhysicalLetter(e)
-  if (letter && currentItem.value) {
-    e.preventDefault()
+    return false
+  },
+  onPeekHint: () => {
+    if (isFinished.value || allMasteredSkipped.value || !currentItem.value || answerRevealed.value)
+      return false
+    answerRevealed.value = true
+    currentUsedHint = true
+    return true
+  },
+  onClearInput: () => {
+    if (typedFirstKey.value === null)
+      return false
+    handleClearSlot()
+    return true
+  },
+  onLetter: (letter) => {
+    if (!currentItem.value)
+      return false
     handleLetterInput(letter)
-  }
-}
+    return true
+  },
+})
 
 function formatDuration(ms: number): string {
   const sec = Math.floor(ms / 1000)
@@ -681,16 +639,6 @@ function clearMasteryConfirmed(): void {
   confirmingClear.value = false
   if (activeTab.value === 'practice')
     loadNewRound()
-}
-
-function keyButtonClass(key: string): string {
-  if (wrongKeyFlash.value === key)
-    return 'border-destructive bg-destructive/20 text-destructive'
-  if (typedFirstKey.value === key && radicalsStore.prefs.codeMode === 'full')
-    return 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold'
-  if (shouldHighlightKey.value && expectedNextKey.value === key)
-    return 'border-primary bg-primary/18 text-primary font-semibold ring-2 ring-primary/30'
-  return 'border-border bg-background hover:border-primary/45 hover:bg-accent/50'
 }
 
 watch([
@@ -713,7 +661,6 @@ watch(() => radicalsStore.prefs.hintMode, () => {
 })
 
 onMounted(async () => {
-  window.addEventListener('keydown', onGlobalKeydown)
   try {
     data.value = await loadTigerRadicals()
     loadNewRound()
@@ -726,7 +673,6 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', onGlobalKeydown)
   clearTimers()
   if (markedFlashTimer !== null)
     clearTimeout(markedFlashTimer)
@@ -1010,7 +956,7 @@ onUnmounted(() => {
                   variant="ghost"
                   size="icon"
                   class="rounded-lg size-7"
-                  title="重练本轮 (F4)"
+                  :title="`重练本轮 (${SHORTCUTS.restart.label})`"
                   @click="restartRound"
                 >
                   <RotateCcw class="size-3.5" />
@@ -1019,7 +965,7 @@ onUnmounted(() => {
                   variant="ghost"
                   size="icon"
                   class="rounded-lg size-7"
-                  title="换一组新字根 (F5)"
+                  :title="`换一组新字根 (${SHORTCUTS.nextGroup.label})`"
                   @click="loadNewRound()"
                 >
                   <RefreshCw class="size-3.5" />
@@ -1129,7 +1075,7 @@ onUnmounted(() => {
                     答案：<strong class="text-primary font-mono uppercase">{{ radicalsStore.prefs.codeMode === 'full' ? currentItem.code : currentItem.mainKey }}</strong> · 请按正确键继续
                   </template>
                   <template v-else>
-                    直接敲击键盘字母（中文输入法开启亦可）· 一次敲对算掌握
+                    直接敲击键盘字母（中文输入法开启亦可）· {{ SHORTCUTS.peekHint.label }}看答案 · 一次敲对算掌握
                   </template>
                 </p>
               </div>
@@ -1216,38 +1162,6 @@ onUnmounted(() => {
                   {{ radicalsStore.prefs.hintMode === 'blind' ? '盲测模式：按错时显示示例字与答案' : '停顿或按错时浮现示例字' }}
                 </div>
               </div>
-
-              <!-- Mini Interactive QWERTY Keyboard -->
-              <div class="pt-1 flex flex-col gap-2 max-w-lg w-full items-center">
-                <div v-if="radicalsStore.prefs.showKeyboard" class="flex flex-col gap-1.5 w-full select-none">
-                  <div
-                    v-for="(row, rIdx) in QWERTY_ROWS"
-                    :key="rIdx"
-                    class="flex gap-1 justify-center sm:gap-1.5"
-                    :class="rIdx === 1 ? 'px-3 sm:px-5' : (rIdx === 2 ? 'px-7 sm:px-10' : '')"
-                  >
-                    <button
-                      v-for="k in row"
-                      :key="k"
-                      type="button"
-                      class="keycap-press text-xs font-mono border rounded-lg flex flex-1 h-9 max-w-11 uppercase transition-all items-center justify-center sm:text-sm sm:h-10"
-                      :class="keyButtonClass(k)"
-                      @click="handleLetterInput(k)"
-                    >
-                      {{ k }}
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  class="text-[11px] text-muted-foreground flex gap-1 transition-colors items-center hover:text-foreground"
-                  @click="radicalsStore.prefs.showKeyboard = !radicalsStore.prefs.showKeyboard"
-                >
-                  <Keyboard class="size-3.5" />
-                  <span>{{ radicalsStore.prefs.showKeyboard ? '隐藏软键盘' : '显示软键盘' }}</span>
-                </button>
-              </div>
             </div>
           </div>
 
@@ -1257,7 +1171,7 @@ onUnmounted(() => {
               <div class="flex flex-wrap gap-2 items-center justify-between">
                 <span class="text-sm text-primary font-medium">
                   本轮已完成！
-                  <span class="text-xs text-muted-foreground font-normal hidden sm:inline">按 Enter 继续</span>
+                  <span class="text-xs text-muted-foreground font-normal hidden sm:inline">按 {{ SHORTCUTS.nextStep.label }} 继续</span>
                 </span>
                 <Badge variant="secondary" class="text-xs font-normal">
                   {{ activeGroupInfo.title }}

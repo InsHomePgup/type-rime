@@ -43,4 +43,12 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  server: {
+    watch: {
+      awaitWriteFinish: {
+        stabilityThreshold: 80,
+        pollInterval: 20,
+      },
+    },
+  },
 })

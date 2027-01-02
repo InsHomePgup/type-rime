@@ -8,9 +8,10 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { VISUAL_THEME_META, VISUAL_THEMES } from '@/composables/useTheme'
-import { MODE_META } from '@/engine/scheme'
+import { MODE_META, SUPPORTED_SCHEMES_NOTICE } from '@/engine/scheme'
 import { PRACTICE_MODES } from '@/engine/types'
 import { FONT_FAMILIES, FONT_FAMILY_META } from '@/lib/fonts'
+import { SHORTCUT_LIST } from '@/lib/shortcuts'
 import { playKeyClick } from '@/lib/sound'
 import { useTigerMasteryStore } from '@/stores/tiger-mastery'
 
@@ -193,7 +194,12 @@ function testSound(): void {
       </CardHeader>
       <CardContent class="flex flex-col gap-5">
         <div class="flex flex-col gap-2">
-          <Label>当前练习模式</Label>
+          <div class="flex flex-wrap gap-2 items-center justify-between">
+            <Label>当前练习模式</Label>
+            <span class="text-[11px] text-primary font-medium px-2.5 py-0.5 border border-primary/25 rounded-full bg-primary/[0.06]">
+              {{ SUPPORTED_SCHEMES_NOTICE }}
+            </span>
+          </div>
           <div class="flex flex-wrap gap-2">
             <Button
               v-for="id in PRACTICE_MODES"
@@ -205,6 +211,9 @@ function testSound(): void {
               {{ MODE_META[id].label }}
             </Button>
           </div>
+          <p class="text-xs text-muted-foreground">
+            {{ MODE_META[settings.state.mode].description }}
+          </p>
         </div>
 
         <Separator />
@@ -357,12 +366,38 @@ function testSound(): void {
       </CardContent>
     </Card>
 
+    <Card class="rounded-2xl">
+      <CardHeader>
+        <CardTitle>全局快捷键</CardTitle>
+      </CardHeader>
+      <CardContent class="flex flex-col gap-2.5">
+        <p class="text-xs text-muted-foreground">
+          全站统一定义于单一配置源，所有练习页与弹层保持一致。
+        </p>
+        <div class="gap-2 grid sm:grid-cols-2">
+          <div
+            v-for="item in SHORTCUT_LIST"
+            :key="item.id"
+            class="px-3 py-2 border rounded-xl bg-muted/20 flex gap-2 items-center justify-between"
+          >
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <span class="text-xs font-medium">{{ item.action }}</span>
+              <span class="text-[11px] text-muted-foreground">{{ item.scope }}</span>
+            </div>
+            <kbd class="keycap-chip text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md shrink-0">
+              {{ item.label }}
+            </kbd>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+
     <div class="flex flex-wrap gap-3 items-center justify-between">
       <Button variant="outline" size="sm" @click="settings.reset()">
         恢复默认设置
       </Button>
       <span class="text-xs text-muted-foreground font-mono">
-        TypeRime v{{ appVersion }}
+        TypeStudio v{{ appVersion }}
       </span>
     </div>
   </div>

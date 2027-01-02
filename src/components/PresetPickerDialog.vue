@@ -25,6 +25,7 @@ import {
   getTigerStageCatalog,
   MODE_META,
 } from '@/engine/scheme'
+import { SHORTCUTS } from '@/lib/shortcuts'
 import { useArticlesStore } from '@/stores/articles'
 import { useTigerMasteryStore } from '@/stores/tiger-mastery'
 
@@ -645,7 +646,7 @@ watch(() => props.open, (isOpen) => {
       <!-- Footer -->
       <div class="text-[11px] text-muted-foreground px-4 py-2.5 border-t bg-muted/20 flex gap-3 items-center justify-between sm:px-6">
         <span>点击条目立即切换</span>
-        <span class="hidden sm:inline">Esc 关闭 · Ctrl/⌘ + K 快速搜索</span>
+        <span class="hidden sm:inline">{{ SHORTCUTS.clearInput.shortLabel }} 关闭 · {{ SHORTCUTS.quickPick.label }} 快速搜索</span>
       </div>
     </DialogContent>
   </Dialog>

@@ -1,3 +1,55 @@
+@font-face {
+  font-family: 'TumanPUA';
+  src: url('/fonts/TumanPUA.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+31A0-31A5, U+31AA-31AC, U+31AF, U+31B2-31B5, U+31B7-31BC, U+31BF-31C0, U+31C6, U+31CF, U+31D2, U+31D7,
+    U+E400-E4ED, U+E500-E5EF, U+E600-E601, U+E609, U+E643, U+E683, U+E68D, U+E740-E7C7, U+E7C9-E7EF, U+E7F1-E7F2,
+    U+E7F4-E800, U+E806-E976, U+200CC, U+21B54, U+223A8;
+}
+
+@font-face {
+  font-family: 'TigerExtFallback';
+  src: url('/fonts/TigerExtFallback.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+2E80-2E84, U+2E86-2E88, U+2E8A-2E8D, U+2E90, U+2E92, U+2E94-2E95, U+2E97, U+2E9C-2E9D, U+2EA1-2EA2, U+2EA5,
+    U+2EA7, U+2EAA, U+2EAC, U+2EAE, U+2EB5-2EB9, U+2EBB-2EC0, U+2EC4, U+2ECA, U+2ECD-2ECF, U+2ED1-2ED2, U+2ED7, U+2EDE,
+    U+2EEF, U+2F05, U+2F07, U+2F0A, U+2F0E, U+2F11, U+2F15, U+2F17-2F19, U+2F21-2F23, U+2F30, U+2F33-2F34, U+2F38-2F39,
+    U+2F42, U+2F45, U+2F4E-2F4F, U+2F60-2F61, U+2F63-2F64, U+2F67, U+2F69, U+2F70-2F71, U+2F77, U+2F7E-2F7F,
+    U+2F88-2F89, U+2F8C, U+2F90, U+2F94-2F95, U+2F97, U+2FB7, U+2FBB, U+2FC0-2FC1, U+2FC7, U+2FCC, U+2FD1, U+2FD4,
+    U+3007, U+353E, U+FA1E, U+FA5D, U+20006, U+20086-20087, U+20089, U+201A2, U+2053C, U+20628, U+21BC1, U+24D14,
+    U+26951, U+27FB7, U+2967F, U+2F875, U+30001, U+30004, U+30020, U+31350, U+31378, U+3193B, U+31B34, U+31F00;
+}
+
+@font-face {
+  font-family: 'TigerExtFallbackP1';
+  src: url('/fonts/TigerExtFallbackP1.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+382F, U+4DB9, U+F9D1, U+20007, U+2000D, U+20020, U+20061, U+20063-20064, U+2007E, U+20088, U+2008A, U+2008E,
+    U+20091, U+20094, U+200A3, U+200BC, U+200C9-200CA, U+200CD, U+200DB-200DC, U+200E2, U+2010C, U+2010F, U+20114,
+    U+2011F-20120, U+204DB, U+2050C, U+20541, U+20549, U+2054B, U+20552, U+20558, U+20572, U+20627, U+20674, U+20692,
+    U+206A3, U+2090E, U+2097B, U+2099C, U+20A50, U+20AF8, U+20AFC, U+211AA, U+21552, U+21C23, U+21CFE, U+21FE6, U+22033,
+    U+22189, U+22397-22398, U+2239C, U+223A7, U+225A9, U+233B3-233B4, U+2396B, U+2398B, U+239B5-239B6, U+23AEC, U+23B1B,
+    U+23C71, U+244F0, U+2456A-2456B, U+248E9, U+24BBA, U+24C03, U+24D13, U+25605, U+2574C, U+25922, U+26222, U+2626D,
+    U+2634B-2634D, U+263F2, U+264E4, U+26612, U+26952, U+2795B-2795C, U+27BAB, U+27C27-27C28, U+27C3C, U+2820F-28211,
+    U+28443-28444, U+2893E, U+28940, U+28C57-28C58, U+28CC7-28CC8, U+291E6-291E8, U+2944B, U+29671, U+29D4B, U+2A417,
+    U+2A5C4, U+2A6A6, U+2A6B4, U+2A6C9, U+2AA72, U+2B735, U+2B741, U+2B755, U+2B809, U+2B813, U+2B843, U+2BDA7, U+2CE5D,
+    U+2CE71, U+2CE9E, U+2CEB0, U+2CEBB, U+2CEC7, U+2CF02, U+2CF08, U+2CF16, U+2D80D, U+2DF3D, U+2E34C, U+2E4D7, U+2E665,
+    U+2E984, U+2E986, U+2E9EE-2E9F0, U+2F802, U+2F80F, U+2F816, U+2F883, U+2F929, U+2F9C4, U+2F9D2, U+2FA15, U+2FA18;
+}
+
+.tiger-root-font {
+  font-family: 'TumanPUA', var(--app-font-sans), 'TigerExtFallback', 'TigerExtFallbackP1', sans-serif;
+}
+
 :root {
   --app-font-sans: 'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
   --app-font-mono: 'Maple Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;

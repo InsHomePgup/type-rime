@@ -19,10 +19,13 @@ import {
   VolumeX,
 } from '@lucide/vue'
 import PresetPickerDialog from '@/components/PresetPickerDialog.vue'
+import RadicalGlyph from '@/components/RadicalGlyph.vue'
 import TigerPoolMasteryDialog from '@/components/TigerPoolMasteryDialog.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { usePracticeShortcuts } from '@/composables/usePracticeShortcuts'
 import {
+  DEFAULT_ARTICLE_PRESET_ID,
   getNextUnfinishedSegmentIndex,
   normalizeArticleForTyping,
   splitArticleIntoSegments,
@@ -39,6 +42,8 @@ import {
 } from '@/engine/scheme'
 import { PRACTICE_MODES } from '@/engine/types'
 import { createTypingSession } from '@/engine/typing-session'
+import { pinyinToZiranma } from '@/engine/ziranma'
+import { matchesShortcut, SHORTCUTS } from '@/lib/shortcuts'
 import { playCommitSound, playErrorSound, playKeyClick } from '@/lib/sound'
 import { useDrillProgressStore } from '@/stores/drill-progress'
 import { useTigerMasteryStore } from '@/stores/tiger-mastery'
@@ -59,7 +64,9 @@ const HINT_OPTIONS = computed<Array<{ id: HintMode, label: string }>>(() => [
     id: 'structure',
     label: settings.state.mode === 'shape'
       ? '仅拆解'
-      : '首字母',
+      : (settings.state.mode === 'ziranma'
+          ? '仅首键'
+          : '首字母'),
   },
   { id: 'hesitate', label: '卡顿浮现' },
   { id: 'blind', label: '盲打' },
@@ -223,6 +230,19 @@ const showCodeText = computed(() => {
     return hintRevealedByHesitate.value
   return false
 })
+
+const showInlineZiranmaCodes = computed(() => {
+  return settings.state.mode === 'ziranma' && settings.state.hintMode === 'full'
+})
+
+function getInlineZiranmaCode(char: string, isPunctuation: boolean): string {
+  if (isPunctuation)
+    return ''
+  const py = props.index.pinyinByChar.get(char)?.pinyins[0]
+  if (!py)
+    return ''
+  return pinyinToZiranma(py).primary
+}
 
 const progressPercent = computed(() => {
   const snap = snapshot.value
@@ -388,7 +408,9 @@ function loadNewDrill(overrideIncludeMastered = false): void {
   const reqSeq = ++articleLoadSeq
   const validPreset = presetOptions.value.some(opt => opt.id === settings.activePresetId)
   if (!validPreset) {
-    const fallback = presetOptions.value[0]?.id ?? 'article:freq-01'
+    const fallback = settings.state.mode !== 'shape'
+      ? (presetOptions.value.find(opt => opt.id === DEFAULT_ARTICLE_PRESET_ID)?.id ?? presetOptions.value[0]?.id ?? DEFAULT_ARTICLE_PRESET_ID)
+      : (presetOptions.value[0]?.id ?? DEFAULT_ARTICLE_PRESET_ID)
     settings.activePresetId = fallback
   }
   const requestedPresetId = settings.activePresetId
@@ -694,16 +716,8 @@ function applyTypedText(rawText: string): void {
 }
 
 function onInputKeydown(e: KeyboardEvent): void {
-  if (e.key === 'F4') {
-    e.preventDefault()
-    restartCurrent()
+  if (matchesShortcut(e, 'restart') || matchesShortcut(e, 'nextGroup'))
     return
-  }
-  if (e.key === 'F5') {
-    e.preventDefault()
-    loadNextDrill()
-    return
-  }
   if (!sessionRef.value)
     return
   sessionRef.value.recordKeydown(e.key, performance.now(), {
@@ -748,44 +762,38 @@ function onInput(e: Event): void {
   applyTypedText(target.value)
 }
 
-function onGlobalKeydown(e: KeyboardEvent): void {
-  if (e.key === 'Escape' && optionsOpen.value) {
+usePracticeShortcuts({
+  ignoreEditable: false,
+  enabled: () => !poolDialogOpen.value && !presetPickerOpen.value,
+  onEscape: () => {
+    if (!optionsOpen.value)
+      return false
     optionsOpen.value = false
-    return
-  }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-    e.preventDefault()
-    if (!poolDialogOpen.value)
-      openPresetPicker(true)
-    return
-  }
-  if (poolDialogOpen.value || presetPickerOpen.value)
-    return
-  if (e.key === 'F4') {
-    e.preventDefault()
-    restartCurrent()
-    return
-  }
-  if (e.key === 'F5') {
-    e.preventDefault()
-    loadNextDrill()
-    return
-  }
-  if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    return true
+  },
+  onQuickPick: () => {
+    if (poolDialogOpen.value)
+      return false
+    openPresetPicker(true)
+    return true
+  },
+  onRestart: () => restartCurrent(),
+  onNextGroup: () => loadNextDrill(),
+  onNextStep: () => {
     if (isPoolCompleteAndSkipped.value) {
-      e.preventDefault()
       if (nextTigerChunk.value)
         goToNextTigerChunk()
       else if (drillMasteryMeta.value && drillMasteryMeta.value.totalPoolSize > 0)
         reviewFullPoolOnce()
-      return
+      return true
     }
     if (snapshot.value?.isFinished) {
-      e.preventDefault()
       loadNextDrill()
+      return true
     }
-  }
-}
+    return false
+  },
+})
 
 watch([
   () => settings.state.mode,
@@ -803,7 +811,6 @@ watch(() => settings.state.hintMode, () => scheduleHesitateHint())
 
 onMounted(() => {
   loadNewDrill()
-  window.addEventListener('keydown', onGlobalKeydown)
   tickTimer = setInterval(() => {
     if (isActivelyTyping.value)
       syncSnapshot()
@@ -811,7 +818,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', onGlobalKeydown)
   clearHesitateTimer()
   if (markedFlashTimer !== null)
     clearTimeout(markedFlashTimer)
@@ -848,12 +854,12 @@ onUnmounted(() => {
           <button
             type="button"
             class="keycap-press text-xs px-3 border rounded-full bg-card flex flex-1 gap-2 h-9 max-w-full min-w-0 transition-colors items-center justify-between sm:text-sm hover:border-primary/50 sm:flex-none sm:w-64"
-            title="点击切换练习内容 (Ctrl/⌘ + K)"
+            :title="`点击切换练习内容 (${SHORTCUTS.quickPick.label})`"
             @click="openPresetPicker(false)"
           >
             <span class="truncate">{{ activePresetLabel }}</span>
             <span class="flex shrink-0 gap-1.5 items-center">
-              <kbd class="text-[10px] text-muted-foreground font-mono px-1.5 py-0.5 border border-border/70 rounded bg-muted/60 hidden sm:inline">⌘K</kbd>
+              <kbd class="text-[10px] text-muted-foreground font-mono px-1.5 py-0.5 border border-border/70 rounded bg-muted/60 hidden sm:inline">{{ SHORTCUTS.quickPick.shortLabel }}</kbd>
               <ChevronDown class="text-muted-foreground size-3.5" />
             </span>
           </button>
@@ -1232,9 +1238,11 @@ onUnmounted(() => {
 
             <template v-if="showHintBody">
               <template v-if="settings.state.mode === 'shape'">
-                <span v-if="snapshot.targetHint.tigerRoots" class="text-sm text-foreground/90 tracking-wide">
-                  {{ snapshot.targetHint.tigerRoots }}
-                </span>
+                <RadicalGlyph
+                  v-if="snapshot.targetHint.tigerRoots"
+                  :glyph="snapshot.targetHint.tigerRoots"
+                  class="text-sm text-foreground/90 tracking-wide"
+                />
                 <span v-if="showCodeText" class="keycap-chip text-xs font-mono px-2 py-1 rounded-md inline-flex items-center sm:text-sm">
                   <span class="text-primary font-semibold">{{ snapshot.targetHint.primaryCode }}</span>
                   <span
@@ -1248,6 +1256,30 @@ onUnmounted(() => {
                   class="text-[11px] text-amber-700 font-medium px-1.5 py-0.5 rounded-md bg-amber-500/12 dark:text-amber-300"
                 >
                   {{ snapshot.targetHint.selectorHint }} 选
+                </span>
+              </template>
+
+              <template v-else-if="settings.state.mode === 'ziranma'">
+                <span v-if="snapshot.targetHint.ziranmaPinyin" class="text-xs text-muted-foreground font-mono">
+                  {{ snapshot.targetHint.ziranmaPinyin }}
+                </span>
+                <span v-if="showCodeText" class="inline-flex gap-1 items-center">
+                  <span class="keycap-chip text-xs text-orange-600 font-mono font-semibold px-2 py-0.5 rounded-md uppercase sm:text-sm dark:text-orange-400">
+                    {{ snapshot.targetHint.ziranmaInitialKey }}
+                  </span>
+                  <span class="text-xs text-muted-foreground">+</span>
+                  <span class="keycap-chip text-xs text-sky-600 font-mono font-semibold px-2 py-0.5 rounded-md uppercase sm:text-sm dark:text-sky-400">
+                    {{ snapshot.targetHint.ziranmaFinalKey }}
+                  </span>
+                </span>
+                <span v-else class="keycap-chip text-xs text-muted-foreground font-mono px-2 py-0.5 rounded-md uppercase">
+                  首键 {{ snapshot.targetHint.ziranmaInitialKey }}
+                </span>
+                <span
+                  v-if="showCodeText && snapshot.targetHint.acceptedCodes.length > 1"
+                  class="text-[11px] text-muted-foreground font-mono hidden sm:inline"
+                >
+                  兼容 {{ snapshot.targetHint.acceptedCodes.slice(1).join('/') }}
                 </span>
               </template>
 
@@ -1274,12 +1306,19 @@ onUnmounted(() => {
           </template>
           <span v-else-if="snapshot.isFinished" class="text-sm text-primary font-medium">
             {{ isArticleMode ? '本篇已完成！' : '本组已完成！' }}
-            <span class="text-xs text-muted-foreground font-normal hidden sm:inline">按 Enter 继续</span>
+            <span class="text-xs text-muted-foreground font-normal hidden sm:inline">按 {{ SHORTCUTS.nextStep.label }} 继续</span>
           </span>
         </div>
 
         <!-- Live IME Status Badge -->
         <div class="flex gap-2 items-center">
+          <RouterLink
+            v-if="settings.state.mode === 'ziranma'"
+            to="/shuangpin"
+            class="text-[11px] text-primary hover:underline"
+          >
+            双拼规则 / 码表 →
+          </RouterLink>
           <span
             v-if="isAtEndWithErrors"
             class="text-xs text-destructive font-medium"
@@ -1302,7 +1341,7 @@ onUnmounted(() => {
             点击输入区开始
           </span>
           <span v-else-if="!snapshot.isFinished" class="text-[11px] text-muted-foreground hidden md:inline">
-            F4 重打 · F5 换组
+            {{ SHORTCUTS.restart.label }} 重打 · {{ SHORTCUTS.nextGroup.label }} 换组
           </span>
         </div>
       </div>
@@ -1319,15 +1358,29 @@ onUnmounted(() => {
             :key="cell.index"
             :ref="cell.status === 'active' ? setActiveCharEl : undefined"
             class="px-0.5 rounded-md inline-flex flex-col transition-colors duration-75 items-center relative"
-            :class="{
-              'typing-caret-cell bg-primary/12 text-foreground': cell.status === 'active',
-              'text-emerald-700 dark:text-emerald-400': cell.status === 'correct',
-              'bg-destructive/15 text-destructive': cell.status === 'error',
-              'text-muted-foreground/35': cell.status === 'skipped',
-              'text-foreground/78': cell.status === 'pending',
-            }"
+            :class="[
+              showInlineZiranmaCodes ? 'pt-0.5 pb-1 min-w-[1.25em]' : '',
+              {
+                'typing-caret-cell bg-primary/12 text-foreground': cell.status === 'active',
+                'text-emerald-700 dark:text-emerald-400': cell.status === 'correct',
+                'bg-destructive/15 text-destructive': cell.status === 'error',
+                'text-muted-foreground/35': cell.status === 'skipped',
+                'text-foreground/78': cell.status === 'pending',
+              },
+            ]"
             :title="cell.status === 'error' ? `应输入「${cell.char}」，实际输入「${cell.typedChar}」` : undefined"
           >
+            <span
+              v-if="showInlineZiranmaCodes"
+              class="text-[11px] leading-none tracking-tight font-mono mb-0.5 h-3.5 select-none"
+              :class="cell.status === 'active'
+                ? 'text-primary font-semibold'
+                : (cell.status === 'correct'
+                  ? 'text-emerald-600/60 dark:text-emerald-400/55'
+                  : 'text-muted-foreground/75')"
+            >
+              {{ getInlineZiranmaCode(cell.char, cell.isPunctuation) }}
+            </span>
             <span>{{ cell.char }}</span>
             <span
               v-if="cell.status === 'error' && cell.typedChar"
@@ -1561,7 +1614,7 @@ onUnmounted(() => {
           variant="outline"
           size="icon"
           class="keycap-press rounded-xl bg-background shrink-0 size-10 sm:size-11"
-          title="重打本组 (F4)"
+          :title="`重打本组 (${SHORTCUTS.restart.label})`"
           aria-label="重打本组"
           @click.stop="restartCurrent"
         >
@@ -1571,7 +1624,7 @@ onUnmounted(() => {
           variant="outline"
           size="icon"
           class="keycap-press rounded-xl bg-background shrink-0 size-10 sm:size-11"
-          :title="isArticleMode ? '下一篇文章 (F5)' : '换一组新内容 (F5)'"
+          :title="isArticleMode ? `下一篇文章 (${SHORTCUTS.nextGroup.label})` : `换一组新内容 (${SHORTCUTS.nextGroup.label})`"
           :aria-label="isArticleMode ? '下一篇文章' : '换一组新内容'"
           @click.stop="loadNextDrill"
         >
